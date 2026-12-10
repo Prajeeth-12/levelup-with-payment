@@ -10,6 +10,12 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
+from app.core.database import SessionLocal, engine, init_db, seed_default_plans
+from app.modules.goals.router import router as v1_goals_router
+from app.modules.profiles.router import router as v1_profiles_router
+from app.modules.roadmaps.router import router as v1_roadmaps_router
+from app.modules.skills.router import router as v1_skills_router
+from app.modules.tasks.router import router as v1_tasks_router
 from app.routes.career import router as career_router
 from app.routes.students import router as students_router
 from app.routes.progress import router as progress_router
@@ -33,7 +39,9 @@ limiter = Limiter(key_func=get_remote_address, default_limits=["60/minute"])
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_firebase_app()
-    logger.info("Firebase initialized, %s is ready (%s)", settings.PROJECT_NAME, settings.ENV)
+    await init_db(engine)
+    await seed_default_plans(SessionLocal)
+    logger.info("DBMS + Firebase initialized, %s is ready (%s)", settings.PROJECT_NAME, settings.ENV)
     yield
     logger.info("Shutting down %s", settings.PROJECT_NAME)
 
@@ -87,6 +95,11 @@ async def log_requests(request: Request, call_next):
     return response
 
 # ── Routes ─────────────────────────────────────────────────────────────────
+app.include_router(v1_profiles_router)
+app.include_router(v1_skills_router)
+app.include_router(v1_tasks_router)
+app.include_router(v1_goals_router)
+app.include_router(v1_roadmaps_router)
 app.include_router(career_router)
 app.include_router(students_router)
 app.include_router(progress_router)
