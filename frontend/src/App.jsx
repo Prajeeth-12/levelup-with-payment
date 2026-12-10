@@ -17,6 +17,8 @@ const Goals = lazy(() => import('./pages/Goals'))
 const Analytics = lazy(() => import('./pages/Analytics'))
 const Settings = lazy(() => import('./pages/Settings'))
 const LearningRecommender = lazy(() => import('./pages/LearningRecommender'))
+const Pricing = lazy(() => import('./pages/Pricing'))
+const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio'))
 
 function App() {
   const [user, setUser] = useState(null)
@@ -112,6 +114,14 @@ function App() {
         <Route
           path="/learning-path"
           element={user ? <LearningRecommender /> : <Navigate to="/login" />}
+        />
+        <Route
+          path="/pricing"
+          element={user ? <Pricing /> : <Navigate to="/login" />}
+        />
+        <Route
+          path="/u/:username"
+          element={<PublicPortfolio />}
         />
         <Route
           path="/"
