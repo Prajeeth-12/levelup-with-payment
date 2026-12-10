@@ -3,7 +3,7 @@ uvicorn[standard]
 python-dotenv
 pydantic
 pydantic-settings
-sqlalchemy
+sqlalchemy==2.0.36
 aiosqlite
 alembic
 pytest

@@ -10,7 +10,7 @@ def test_settings_typed_defaults(monkeypatch):
 
     s = Settings(_env_file=None)
     assert s.PROJECT_NAME == "LevelUP"
-    assert s.DATABASE_URL.startswith("sqlite+aiosqlite:///")
+    assert s.DATABASE_URL.startswith("sqlite:///")
     assert s.PAYMENT_GATEWAY == "mock"
     assert "http://localhost:3000" in s.cors_origins
 
