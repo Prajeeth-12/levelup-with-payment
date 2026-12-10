@@ -2,6 +2,12 @@ fastapi
 uvicorn[standard]
 python-dotenv
 pydantic
+pydantic-settings
+sqlalchemy
+aiosqlite
+alembic
+pytest
+pytest-asyncio
 openai
 firebase-admin
 httptools

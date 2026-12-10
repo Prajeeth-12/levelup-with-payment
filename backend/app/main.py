@@ -9,7 +9,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-from app.config import PROJECT_NAME, ENV
+from app.core.config import settings
 from app.routes.career import router as career_router
 from app.routes.students import router as students_router
 from app.routes.progress import router as progress_router
@@ -33,14 +33,14 @@ limiter = Limiter(key_func=get_remote_address, default_limits=["60/minute"])
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_firebase_app()
-    logger.info("Firebase initialized, %s is ready (%s)", PROJECT_NAME, ENV)
+    logger.info("Firebase initialized, %s is ready (%s)", settings.PROJECT_NAME, settings.ENV)
     yield
-    logger.info("Shutting down %s", PROJECT_NAME)
+    logger.info("Shutting down %s", settings.PROJECT_NAME)
 
 app = FastAPI(
-    title=PROJECT_NAME,
-    description="LevelUP – AI-powered career path & learning roadmap agent",
-    version="2.0.0",
+    title=settings.PROJECT_NAME,
+    description="LevelUP – AI-powered self-study & career roadmap platform",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -63,18 +63,9 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"detail": "Internal server error"},
     )
 
-# ── CORS ───────────────────────────────────────────────────────────────────
-ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:5173",
-    "https://level-up-new.vercel.app",
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -106,7 +97,7 @@ app.include_router(recommender_router)
 
 @app.get("/")
 def root():
-    return {"app": PROJECT_NAME, "env": ENV, "status": "running"}
+    return {"app": settings.PROJECT_NAME, "env": settings.ENV, "status": "running"}
 
 
 @app.get("/health")

@@ -1,8 +1,4 @@
-import os
-from dotenv import load_dotenv
+from app.core.config import settings
 
-# Force override system environment variables with project .env
-load_dotenv(override=True)
-
-PROJECT_NAME = os.getenv("PROJECT_NAME", "LevelUP")
-ENV = os.getenv("ENV", "development")
+PROJECT_NAME = settings.PROJECT_NAME
+ENV = settings.ENV
