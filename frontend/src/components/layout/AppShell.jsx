@@ -6,9 +6,8 @@ import {
   ChevronLeft, Menu, User, Award, SunMoon, Compass, Sparkles,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
-import { auth } from '../../firebase'
+import { auth, getEffectiveUser } from '../../firebase'
 import { useTheme } from '../../contexts/ThemeContext'
-import { getAuth } from 'firebase/auth'
 import { AIChatButton } from '../chat/AIChatButton'
 import { AIChatDrawer } from '../chat/AIChatDrawer'
 
@@ -63,7 +62,7 @@ const SideNavItem = ({ item, collapsed }) => {
 export const AppShell = ({ children }) => {
   const navigate = useNavigate()
   const location = useLocation()
-  const firebaseAuth = getAuth()
+  const currentUser = getEffectiveUser()
   const { theme, toggleTheme } = useTheme()
 
   const [collapsed, setCollapsed]       = useState(false)
@@ -83,8 +82,8 @@ export const AppShell = ({ children }) => {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  const userEmail = firebaseAuth.currentUser?.email || ''
-  const userName  = firebaseAuth.currentUser?.displayName || userEmail.split('@')[0] || 'Engineer'
+  const userEmail = currentUser?.email || ''
+  const userName  = currentUser?.displayName || userEmail.split('@')[0] || 'Engineer'
   const userInit  = userName.charAt(0).toUpperCase()
 
   // Close mobile drawer on route change

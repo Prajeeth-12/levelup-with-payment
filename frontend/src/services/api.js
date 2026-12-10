@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { auth, db } from '../firebase'
+import { auth, db, getEffectiveUser, getEffectiveIdToken } from '../firebase'
 import {
   addDoc,
   collection,
@@ -32,12 +32,12 @@ const getApiUrl = () => {
 }
 
 
-const getUserId = () => auth.currentUser?.uid
+const getUserId = () => getEffectiveUser()?.uid
 
 const getUserCollection = (userId, name) => collection(db, 'users', userId, name)
 
 const ensureUserId = (userId = getUserId()) => {
-  const uid = userId || auth.currentUser?.uid || localStorage.getItem('levelup_guest_user_id')
+  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
   if (!uid) {
     const guestUid = 'guest_' + Math.random().toString(36).substring(2, 9)
     localStorage.setItem('levelup_guest_user_id', guestUid)
@@ -421,7 +421,7 @@ export const saveSkillSubskills = async (skillId, subskills, userId) => {
 }
 
 export const getActiveRoadmap = async (userId) => {
-  const uid = userId || auth.currentUser?.uid || localStorage.getItem('levelup_guest_user_id')
+  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
   if (!uid) return null
 
   // 1. Direct Firestore document fetch
@@ -437,7 +437,7 @@ export const getActiveRoadmap = async (userId) => {
 
   // 2. Fallback to Backend Admin API
   try {
-    const token = await auth.currentUser?.getIdToken?.()
+    const token = await getEffectiveIdToken()
     const API_URL = getApiUrl()
     const res = await axios.get(`${API_URL}/api/career/roadmap?uid=${uid}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
@@ -453,7 +453,7 @@ export const getActiveRoadmap = async (userId) => {
 }
 
 export const listRoadmaps = async (userId) => {
-  const uid = userId || auth.currentUser?.uid || localStorage.getItem('levelup_guest_user_id')
+  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
   if (!uid) return []
 
   // 1. Direct Firestore collection fetch
@@ -471,7 +471,7 @@ export const listRoadmaps = async (userId) => {
 
   // 2. Fallback to Backend API
   try {
-    const token = await auth.currentUser?.getIdToken?.()
+    const token = await getEffectiveIdToken()
     const API_URL = getApiUrl()
     const res = await axios.get(`${API_URL}/api/career/roadmaps?uid=${uid}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
@@ -489,12 +489,12 @@ export const listRoadmaps = async (userId) => {
 }
 
 export const switchActiveRoadmap = async (roadmapId, userId) => {
-  const uid = userId || auth.currentUser?.uid || localStorage.getItem('levelup_guest_user_id')
+  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
   if (!uid || !roadmapId) return null
 
   try {
     const API_URL = getApiUrl()
-    const token = await auth.currentUser?.getIdToken?.()
+    const token = await getEffectiveIdToken()
     const res = await axios.post(`${API_URL}/api/career/roadmaps/switch/${roadmapId}?uid=${uid}`, {}, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
@@ -522,12 +522,12 @@ export const switchActiveRoadmap = async (roadmapId, userId) => {
 }
 
 export const deleteRoadmap = async (roadmapId, userId) => {
-  const uid = userId || auth.currentUser?.uid || localStorage.getItem('levelup_guest_user_id')
+  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
   if (!uid || !roadmapId) return false
 
   try {
     const API_URL = getApiUrl()
-    const token = await auth.currentUser?.getIdToken?.()
+    const token = await getEffectiveIdToken()
     await axios.delete(`${API_URL}/api/career/roadmaps/${roadmapId}?uid=${uid}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
@@ -545,7 +545,7 @@ export const deleteRoadmap = async (roadmapId, userId) => {
 }
 
 export const updateActiveRoadmap = async (data, userId) => {
-  const uid = userId || auth.currentUser?.uid || localStorage.getItem('levelup_guest_user_id')
+  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
   if (!uid) return false
 
   try {

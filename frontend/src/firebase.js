@@ -19,4 +19,23 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 // export const storage = getStorage(app); // unused — Storage not implemented
 
+// TEMPORARY DEV AUTH BYPASS: disable via VITE_BYPASS_AUTH=false in frontend/.env
+export const isAuthBypassed = import.meta.env.DEV && import.meta.env.VITE_BYPASS_AUTH === 'true';
+
+export const DEV_BYPASS_USER = {
+  uid: 'dev-bypass-user',
+  email: 'dev@levelup.local',
+  displayName: 'Dev User',
+  getIdToken: async () => 'dev-bypass-token',
+};
+
+export const getEffectiveUser = () => auth.currentUser || (isAuthBypassed ? DEV_BYPASS_USER : null);
+
+export const getEffectiveIdToken = async (forceRefresh = false) => {
+  if (auth.currentUser) {
+    return auth.currentUser.getIdToken(forceRefresh);
+  }
+  return isAuthBypassed ? 'dev-bypass-token' : null;
+};
+
 export default app;

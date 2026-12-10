@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase';
+import { getEffectiveUser, getEffectiveIdToken } from '../firebase';
 import axios from 'axios';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -203,14 +203,14 @@ const ProfileSetup = () => {
   const handleSubmit = async () => {
     setIsSubmitting(true);
     try {
-      const user = auth.currentUser;
+      const user = getEffectiveUser();
       if (!user) {
         alert('Please sign in to save your profile');
         navigate('/login');
         return;
       }
 
-      const idToken = await user.getIdToken();
+      const idToken = await getEffectiveIdToken();
 
       const profileData = {
         name: formData.name,

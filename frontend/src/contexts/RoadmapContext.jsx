@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from '../firebase'
+import { auth, isAuthBypassed, DEV_BYPASS_USER } from '../firebase'
 import {
   getActiveRoadmap,
   listRoadmaps,
@@ -42,11 +42,18 @@ export const RoadmapProvider = ({ children }) => {
     }
   }, [])
 
-  useEffect(() => onAuthStateChanged(auth, (user) => {
-    const uid = user?.uid || null
-    setUserId(uid)
-    loadAllRoadmaps(uid)
-  }), [loadAllRoadmaps])
+  useEffect(() => {
+    if (isAuthBypassed) {
+      setUserId(DEV_BYPASS_USER.uid)
+      loadAllRoadmaps(DEV_BYPASS_USER.uid)
+      return
+    }
+    return onAuthStateChanged(auth, (user) => {
+      const uid = user?.uid || null
+      setUserId(uid)
+      loadAllRoadmaps(uid)
+    })
+  }, [loadAllRoadmaps])
 
   const refreshRoadmap = useCallback(() => loadAllRoadmaps(userId), [loadAllRoadmaps, userId])
   const refreshRoadmaps = refreshRoadmap

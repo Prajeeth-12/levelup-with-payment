@@ -1,7 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from './firebase'
+import { auth, isAuthBypassed, DEV_BYPASS_USER } from './firebase'
 
 const SignIn = lazy(() => import('./components/ui/SignIn'))
 const SignUp = lazy(() => import('./components/ui/SignUp'))
@@ -23,6 +23,12 @@ function App() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (isAuthBypassed) {
+      setUser(DEV_BYPASS_USER)
+      setLoading(false)
+      return
+    }
+
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser)
       setLoading(false)

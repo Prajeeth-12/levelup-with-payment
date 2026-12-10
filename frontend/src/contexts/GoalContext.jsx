@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from '../firebase'
+import { auth, isAuthBypassed, DEV_BYPASS_USER } from '../firebase'
 import { listGoals, createGoal, updateGoal, deleteGoal } from '../services/api'
 
 const GoalContext = createContext(null)
@@ -11,8 +11,7 @@ export const GoalProvider = ({ children }) => {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      const uid = user?.uid || localStorage.getItem('levelup_guest_user_id') || 'guest_user'
+    const load = async (uid) => {
       setUserId(uid)
       setLoading(true)
       try {
@@ -23,6 +22,14 @@ export const GoalProvider = ({ children }) => {
       } finally {
         setLoading(false)
       }
+    }
+    if (isAuthBypassed) {
+      load(DEV_BYPASS_USER.uid)
+      return
+    }
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const uid = user?.uid || localStorage.getItem('levelup_guest_user_id') || 'guest_user'
+      await load(uid)
     })
     return () => unsubscribe()
   }, [])

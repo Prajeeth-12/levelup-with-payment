@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import axios from 'axios'
-import { auth } from '../firebase'
+import { getEffectiveIdToken } from '../firebase'
 import ProgressTracker from './ProgressTracker'
 import { CheckCircle2, RefreshCw, Sparkles, Clock, Square, CheckSquare, ChevronDown, ChevronUp, ExternalLink, BookOpen, Play, FileText, BookMarked } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -27,7 +27,7 @@ const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
   const handlePhaseToggle = async (index, currentStatus) => {
     setUpdating(true)
     try {
-      const token = await auth.currentUser.getIdToken()
+      const token = await getEffectiveIdToken()
       const newStatus = currentStatus === 'completed' ? 'pending' : 'completed'
 
       await axios.post(`${API_URL}/api/progress/update`, {

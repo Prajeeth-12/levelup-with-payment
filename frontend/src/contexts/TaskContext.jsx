@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from '../firebase'
+import { auth, isAuthBypassed, DEV_BYPASS_USER } from '../firebase'
 import { createTask, deleteTask, listTasks, updateTask, subscribeToTasks } from '../services/api'
 
 const TaskContext = createContext(null)
@@ -14,8 +14,7 @@ export const TaskProvider = ({ children }) => {
   useEffect(() => {
     let unsubscribeSnapshot = null
 
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      const uid = user?.uid || localStorage.getItem('levelup_guest_user_id') || 'guest_user'
+    const connectTasks = (uid) => {
       setUserId(uid)
 
       // 1. Immediately hydrate from cache so tasks appear instantaneously
@@ -48,9 +47,21 @@ export const TaskProvider = ({ children }) => {
           listTasks(uid).then((fallbackTasks) => {
             setTasks(fallbackTasks)
             setLoading(false)
-          })
+          }).catch(() => setLoading(false))
         }
       )
+    }
+
+    if (isAuthBypassed) {
+      connectTasks(DEV_BYPASS_USER.uid)
+      return () => {
+        if (unsubscribeSnapshot) unsubscribeSnapshot()
+      }
+    }
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      const uid = user?.uid || localStorage.getItem('levelup_guest_user_id') || 'guest_user'
+      connectTasks(uid)
     })
 
     return () => {

@@ -9,7 +9,7 @@ import { AppShell } from '../components/layout/AppShell'
 import { useSkills } from '../contexts/SkillContext'
 import { useTasks } from '../contexts/TaskContext'
 import { PageHeader } from '../components/ui/PageHeader'
-import { getAuth } from 'firebase/auth'
+import { getEffectiveUser } from '../firebase'
 import { useRoadmap } from '../contexts/RoadmapContext'
 import CareerMatchCard from '../components/CareerMatchCard'
 import RoadmapView from '../components/RoadmapView'
@@ -121,7 +121,7 @@ const SkillProgressCard = ({ skill, onClick }) => {
 // ─── Dashboard ────────────────────────────────────────────────────────────────
 const Dashboard = () => {
   const navigate     = useNavigate()
-  const firebaseAuth = getAuth()
+  const currentUser  = getEffectiveUser()
   const { skills = [], loading: skillsLoading } = useSkills()
   const { tasks = [], updateTask, createTask, loading: tasksLoading } = useTasks()
   const {
@@ -137,8 +137,8 @@ const Dashboard = () => {
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [addingTask, setAddingTask]     = useState(false)
 
-  const userName = firebaseAuth.currentUser?.displayName
-    || firebaseAuth.currentUser?.email?.split('@')[0]
+  const userName = currentUser?.displayName
+    || currentUser?.email?.split('@')[0]
     || 'there'
 
   const greeting = (() => {

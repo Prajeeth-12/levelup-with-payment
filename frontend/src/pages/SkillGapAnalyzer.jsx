@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import axios from 'axios'
-import { auth } from '../firebase'
+import { getEffectiveUser, getEffectiveIdToken } from '../firebase'
 import { AppShell } from '../components/layout/AppShell'
 import { useSkills } from '../contexts/SkillContext'
 import { useRoadmap } from '../contexts/RoadmapContext'
@@ -213,7 +213,7 @@ const SkillGapAnalyzer = () => {
       return
     }
 
-    const currentUser = auth.currentUser
+    const currentUser = getEffectiveUser()
     if (!currentUser) {
       setError('Please sign in to run the AI Job Description Tutor.')
       return
@@ -225,7 +225,7 @@ const SkillGapAnalyzer = () => {
     setAdoptDone(false)
 
     try {
-      const token = await currentUser.getIdToken(true)
+      const token = await getEffectiveIdToken(true)
       const form = new FormData()
       form.append('resume_file', file)
       form.append('jd_text', activeJdText)
@@ -238,7 +238,7 @@ const SkillGapAnalyzer = () => {
     } catch (err) {
       if (err.response?.status === 401) {
         try {
-          const retryToken = await auth.currentUser?.getIdToken?.(true)
+          const retryToken = await getEffectiveIdToken(true)
           if (retryToken) {
             const retryForm = new FormData()
             retryForm.append('resume_file', file)
@@ -267,7 +267,7 @@ const SkillGapAnalyzer = () => {
     setError('')
 
     try {
-      const currentUser = auth.currentUser
+      const currentUser = getEffectiveUser()
       const fallbackUserId = `user_${Date.now()}`
       const effectiveUserId = currentUser?.uid || fallbackUserId
       const title = activeJdText

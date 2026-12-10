@@ -7,7 +7,7 @@ import { Button } from '../components/ui/button'
 import { useSkills } from '../contexts/SkillContext'
 import { useTasks } from '../contexts/TaskContext'
 import { exportUserData } from '../services/api'
-import { auth } from '../firebase'
+import { getEffectiveUser } from '../firebase'
 
 const Settings = () => {
   const { categories, skills } = useSkills()
@@ -17,7 +17,7 @@ const Settings = () => {
   const handleExport = async () => {
     setExporting(true)
     try {
-      const data = await exportUserData(auth.currentUser?.uid)
+      const data = await exportUserData(getEffectiveUser()?.uid)
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')

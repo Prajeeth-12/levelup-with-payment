@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { auth } from '../firebase';
+import { getEffectiveUser, getEffectiveIdToken } from '../firebase';
 import { useToast } from '../contexts/ToastContext';
 import axios from 'axios';
 import { AppShell } from '../components/layout/AppShell';
@@ -138,7 +138,7 @@ const Profile = () => {
 
   const loadProfile = async () => {
     try {
-      const token = await auth.currentUser.getIdToken();
+      const token = await getEffectiveIdToken();
       const response = await axios.get(`${API_URL}/api/students/profile`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -222,13 +222,13 @@ const Profile = () => {
 
     setIsSubmitting(true);
     try {
-      if (!auth.currentUser) {
+      if (!getEffectiveUser()) {
         toast.error('You must be logged in to save your profile');
         navigate('/login');
         return;
       }
 
-      const token = await auth.currentUser.getIdToken();
+      const token = await getEffectiveIdToken();
 
       const profileData = {
         name: formData.name.trim(),

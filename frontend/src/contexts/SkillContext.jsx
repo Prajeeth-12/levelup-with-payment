@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
-import { auth } from '../firebase'
+import { auth, isAuthBypassed, DEV_BYPASS_USER } from '../firebase'
 import {
   createCategory,
   createSkill,
@@ -42,16 +42,25 @@ export const SkillProvider = ({ children }) => {
       ])
       setCategories(nextCategories)
       setSkills(nextSkills)
+    } catch (err) {
+      console.warn('Failed to load skills:', err)
     } finally {
       setLoading(false)
     }
   }, [])
 
-  useEffect(() => onAuthStateChanged(auth, (user) => {
-    const uid = user?.uid || null
-    setUserId(uid)
-    loadAll(uid)
-  }), [loadAll])
+  useEffect(() => {
+    if (isAuthBypassed) {
+      setUserId(DEV_BYPASS_USER.uid)
+      loadAll(DEV_BYPASS_USER.uid)
+      return
+    }
+    return onAuthStateChanged(auth, (user) => {
+      const uid = user?.uid || null
+      setUserId(uid)
+      loadAll(uid)
+    })
+  }, [loadAll])
 
   const refreshSkills = useCallback(() => loadAll(userId), [loadAll, userId])
 

@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { auth } from '../firebase'
+import { getEffectiveIdToken } from '../firebase'
 
 const API_URL = import.meta.env.VITE_API_URL || ''
 
@@ -9,7 +9,7 @@ const client = axios.create({
 
 const withAuth = async () => {
   try {
-    const token = await auth.currentUser?.getIdToken()
+    const token = await getEffectiveIdToken()
     if (token) {
       return { headers: { Authorization: `Bearer ${token}` } }
     }

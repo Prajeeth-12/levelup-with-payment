@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { auth } from '../firebase'
+import { auth, getEffectiveIdToken } from '../firebase'
 
 const getBaseUrl = () => {
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL
@@ -16,7 +16,7 @@ const client = axios.create({
 
 const withAuth = async () => {
   try {
-    const token = await auth.currentUser?.getIdToken()
+    const token = await getEffectiveIdToken()
     if (token) {
       return {
         headers: {
@@ -52,7 +52,7 @@ export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, 
   const baseUrl = getBaseUrl()
   let headers = { 'Content-Type': 'application/json' }
   try {
-    const token = await auth.currentUser?.getIdToken()
+    const token = await getEffectiveIdToken()
     if (token) headers['Authorization'] = `Bearer ${token}`
   } catch {}
 
