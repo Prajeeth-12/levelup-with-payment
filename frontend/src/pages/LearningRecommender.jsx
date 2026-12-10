@@ -37,7 +37,7 @@ const GOAL_PRESETS = [
   { label: '📊 Data Scientist & ML Systems', text: 'Develop predictive models, PyTorch deep learning pipelines, and production MLOps' },
 ]
 
-export const LearningRecommender = () => {
+export const LearningRecommender = ({ embedded = false }) => {
   const navigate = useNavigate()
   const location = useLocation()
   const { createCategory, createSkill, refreshSkills } = useSkills()
@@ -217,8 +217,9 @@ export const LearningRecommender = () => {
     setExpandedPhases((prev) => ({ ...prev, [pNum]: !prev[pNum] }))
   }
 
+  const Shell = embedded ? React.Fragment : AppShell
   return (
-    <AppShell>
+    <Shell>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
         <PageHeader
           title="AI-Powered Personalized Learning Path Recommender"
@@ -708,7 +709,7 @@ export const LearningRecommender = () => {
         onClose={() => setCodeReviewModal({ isOpen: false, milestone: null })}
         milestone={codeReviewModal.milestone}
       />
-    </AppShell>
+    </Shell>
   )
 }
 

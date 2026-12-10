@@ -1,38 +1,32 @@
 import React, { useState, useEffect } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Layers3, ListTodo, Lightbulb,
-  BarChart3, Settings, Zap, LogOut,
-  ChevronLeft, Menu, User, Award, SunMoon, Compass, Sparkles,
+  LayoutDashboard, Layers3, ListTodo,
+  Award, SunMoon, Compass, Sparkles, User, ChevronLeft, Menu, LogOut,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
 import { auth, getEffectiveUser } from '../../firebase'
 import { useTheme } from '../../contexts/ThemeContext'
-import { AIChatButton } from '../chat/AIChatButton'
 import { AIChatDrawer } from '../chat/AIChatDrawer'
 
-// ─── Navigation config ──────────────────────────────────────────────────────
+// ─── Navigation config (5 Core Tabs + 2 Utility Links) ───────────────────────
 const NAV_MAIN = [
-  { to: '/dashboard',     label: 'Home',               icon: LayoutDashboard },
-  { to: '/skill-gap',     label: 'Skill Gap Analyzer', icon: Zap },
-  { to: '/learning-path', label: 'AI Learning Path',   icon: Compass },
-  { to: '/tasks',         label: 'Tasks',              icon: ListTodo },
-  { to: '/skills',        label: 'Skills',             icon: Layers3 },
-  { to: '/goals',         label: 'Goals',              icon: Lightbulb },
-  { to: '/portfolio',     label: 'Portfolio',          icon: Award },
-  { to: '/analytics',     label: 'Analytics',          icon: BarChart3 },
+  { to: '/dashboard', label: 'Home',      icon: LayoutDashboard },
+  { to: '/planner',   label: 'Planner',   icon: Compass },
+  { to: '/tasks',     label: 'Tasks',     icon: ListTodo },
+  { to: '/skills',    label: 'Skills',    icon: Layers3 },
+  { to: '/portfolio', label: 'Portfolio', icon: Award },
 ]
 
 const NAV_BOTTOM = [
-  { to: '/pricing',  label: 'Pro Plan', icon: Sparkles },
-  { to: '/profile',  label: 'Profile',  icon: User },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/pricing', label: 'Pro Plan', icon: Sparkles },
+  { to: '/profile', label: 'Account',  icon: User },
 ]
 
 // ─── Mobile Bottom Bar (shown on <768px) ────────────────────────────────────
 const MOBILE_TABS = [
   { to: '/dashboard', label: 'Home',      icon: LayoutDashboard },
-  { to: '/skill-gap', label: 'Skill Gap', icon: Zap },
+  { to: '/planner',   label: 'Planner',   icon: Compass },
   { to: '/tasks',     label: 'Tasks',     icon: ListTodo },
   { to: '/skills',    label: 'Skills',    icon: Layers3 },
   { to: '/portfolio', label: 'Portfolio', icon: Award },
@@ -105,15 +99,12 @@ export const AppShell = ({ children }) => {
   const pagePathName = (() => {
     const map = {
       '/dashboard': 'home',
+      '/planner':   'planner',
+      '/tasks':     'tasks',
       '/skills':    'skills',
       '/portfolio': 'portfolio',
-      '/tasks':     'tasks',
-      '/goals':     'goals',
-      '/analytics': 'analytics',
-      '/settings':  'settings',
-      '/profile':   'profile',
-      '/skill-gap':     'skill-gap',
-      '/learning-path': 'learning-path',
+      '/pricing':   'pro-plan',
+      '/profile':   'account',
     }
     return map[location.pathname] || location.pathname.replace('/', '') || 'home'
   })()
@@ -195,17 +186,6 @@ export const AppShell = ({ children }) => {
 
         {/* Rail Footer */}
         <div className="px-3 pb-3 pt-2 border-t border-border/80 space-y-1.5">
-          {/* Ask AI prompt chip in sidebar */}
-          {!collapsed && (
-            <button
-              onClick={() => setChatOpen(true)}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-2xl text-xs font-semibold bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20 hover:bg-orange-500/20 transition-all"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Ask AI Tutor</span>
-            </button>
-          )}
-
           {NAV_BOTTOM.map((item) => (
             <SideNavItem key={item.to} item={item} collapsed={collapsed} />
           ))}
@@ -328,8 +308,7 @@ export const AppShell = ({ children }) => {
         })}
       </nav>
 
-      {/* ── Floating AI Assistant Launcher & Drawer ───────────────────────── */}
-      <AIChatButton onClick={() => setChatOpen(true)} isOpen={chatOpen} />
+      {/* ── AI Assistant Drawer (triggered via Topbar Ask AI / Ctrl+/) ───── */}
       <AIChatDrawer isOpen={chatOpen} onClose={() => setChatOpen(false)} />
     </div>
   )

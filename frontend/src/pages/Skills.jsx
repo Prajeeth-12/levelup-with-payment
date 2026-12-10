@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react'
-import { Plus, X, Layers3, Target, ArrowRight, BookOpen, Trash2, Zap } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, X, Layers3, Target, ArrowRight, BookOpen, Trash2, Zap, CheckCircle2 } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SkillCard } from '../components/learning/SkillCard'
 import ConfirmModal from '../components/ConfirmModal'
 import { useSkills } from '../contexts/SkillContext'
+import { useGoals } from '../contexts/GoalContext'
 import { AnimatePresence, motion } from 'framer-motion'
 
 const emptyCategory = { name: '', description: '' }
@@ -39,7 +41,11 @@ const SlideOver = ({ title, isOpen, onClose, onSubmit, children, actions }) => {
 
 // ─── Skills Page ─────────────────────────────────────────────────────────────
 const Skills = () => {
+  const navigate = useNavigate()
   const { categories, skills, loading, createCategory, updateCategory, deleteCategory, createSkill, updateSkill, deleteSkill } = useSkills()
+  const { goals = [], addGoal, editGoal, removeGoal } = useGoals()
+  const [goalTitle, setGoalTitle] = useState('')
+  const [showGoalInput, setShowGoalInput] = useState(false)
   
   const [showCategoryForm, setShowCategoryForm] = useState(false)
   const [showSkillForm, setShowSkillForm]       = useState(false)
@@ -115,10 +121,16 @@ const Skills = () => {
     <AppShell>
       <div className="page-container animate-fade-slide-in">
         <PageHeader 
-          title="Skills" 
-          subtitle="Map out your knowledge base. Group skills by categories and track your mastery." 
+          title="Skills & Career Goals" 
+          subtitle="Set your target goals, group skills by category, and track your mastery." 
           actions={
             <>
+              <button 
+                onClick={() => setShowGoalInput((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
+              >
+                <Target className="w-3.5 h-3.5 text-orange-500" /> {showGoalInput ? 'Close Goal' : '+ Goal'}
+              </button>
               <button 
                 onClick={() => { setEditingCategoryId(null); setCategoryForm(emptyCategory); setShowCategoryForm(true) }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
@@ -134,6 +146,71 @@ const Skills = () => {
             </>
           }
         />
+
+      {/* Compact Career Goals Strip (merged from /goals) */}
+      {(goals.length > 0 || showGoalInput) && (
+        <div className="card-surface p-4 mb-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <Target className="w-3.5 h-3.5 text-orange-500" /> Active Career Goals
+            </span>
+          </div>
+          {showGoalInput && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (!goalTitle.trim()) return
+                await addGoal({ title: goalTitle.trim(), targetRole: goalTitle.trim() })
+                setGoalTitle('')
+                setShowGoalInput(false)
+              }}
+              className="flex gap-2"
+            >
+              <input
+                value={goalTitle}
+                onChange={(e) => setGoalTitle(e.target.value)}
+                placeholder="e.g. Backend Python Engineer"
+                className="input-base flex-1 py-1.5 text-xs"
+              />
+              <button type="submit" className="px-3 py-1.5 rounded-xl bg-orange-600 text-white text-xs font-bold">
+                Save
+              </button>
+            </form>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {goals.map((g) => (
+              <div key={g.id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-secondary/70 border border-border text-xs">
+                <button
+                  type="button"
+                  onClick={() => editGoal(g.id, { ...g, status: g.status === 'COMPLETED' ? 'ACTIVE' : 'COMPLETED' })}
+                  className={g.status === 'COMPLETED' ? 'text-emerald-600' : 'text-muted-foreground'}
+                  title="Toggle goal completion"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                </button>
+                <span className={g.status === 'COMPLETED' ? 'line-through text-muted-foreground' : 'font-semibold text-foreground'}>
+                  {g.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/planner?role=${encodeURIComponent(g.targetRole || g.title)}`)}
+                  className="text-orange-600 dark:text-orange-400 font-bold hover:underline"
+                >
+                  Map Gap →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeGoal(g.id)}
+                  className="text-muted-foreground hover:text-destructive"
+                  title="Remove goal"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       
       {loading ? (
         <div className="flex items-center justify-center py-16">

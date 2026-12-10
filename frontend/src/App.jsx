@@ -8,17 +8,13 @@ const SignUp = lazy(() => import('./components/ui/SignUp'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Profile = lazy(() => import('./pages/Profile'))
 const ProfileSetup = lazy(() => import('./components/ProfileSetup'))
-const SkillGapAnalyzer = lazy(() => import('./pages/SkillGapAnalyzer'))
 const Skills = lazy(() => import('./pages/Skills'))
 const SkillDetail = lazy(() => import('./pages/SkillDetail'))
 const Portfolio = lazy(() => import('./pages/Portfolio'))
 const Tasks = lazy(() => import('./pages/Tasks'))
-const Goals = lazy(() => import('./pages/Goals'))
-const Analytics = lazy(() => import('./pages/Analytics'))
-const Settings = lazy(() => import('./pages/Settings'))
-const LearningRecommender = lazy(() => import('./pages/LearningRecommender'))
 const Pricing = lazy(() => import('./pages/Pricing'))
 const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio'))
+const Planner = lazy(() => import('./pages/Planner'))
 
 function App() {
   const [user, setUser] = useState(null)
@@ -96,24 +92,28 @@ function App() {
           element={user ? <Tasks /> : <Navigate to="/login" />}
         />
         <Route
+          path="/planner"
+          element={user ? <Planner /> : <Navigate to="/login" />}
+        />
+        <Route
           path="/goals"
-          element={user ? <Goals /> : <Navigate to="/login" />}
+          element={<Navigate to="/skills" replace />}
         />
         <Route
           path="/analytics"
-          element={user ? <Analytics /> : <Navigate to="/login" />}
+          element={<Navigate to="/dashboard" replace />}
         />
         <Route
           path="/settings"
-          element={user ? <Settings /> : <Navigate to="/login" />}
+          element={<Navigate to="/profile?tab=account" replace />}
         />
         <Route
           path="/skill-gap"
-          element={user ? <SkillGapAnalyzer /> : <Navigate to="/login" />}
+          element={<Navigate to="/planner" replace />}
         />
         <Route
           path="/learning-path"
-          element={user ? <LearningRecommender /> : <Navigate to="/login" />}
+          element={<Navigate to="/planner?tab=path" replace />}
         />
         <Route
           path="/pricing"

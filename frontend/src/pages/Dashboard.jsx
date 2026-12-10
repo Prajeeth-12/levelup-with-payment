@@ -201,124 +201,34 @@ const Dashboard = () => {
   return (
     <AppShell>
       <div className="page-container animate-fade-slide-in space-y-8">
-        {/* ── Layrs Signature Hero Section ─────────────────────────────── */}
-        <section className="space-y-4 max-w-4xl pt-2 sm:pt-4">
-          <div className="layrs-hero-eyebrow">
-            <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
-            <span>{greeting.toUpperCase()}</span>
+        {/* ── Clean Daily Command Header ─────────────────────────────── */}
+        <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-2 sm:pt-4">
+          <div className="space-y-2">
+            <div className="layrs-hero-eyebrow">
+              <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
+              <span>{greeting.toUpperCase()}, {userName.toUpperCase()}</span>
+            </div>
+            <h1 className="layrs-hero-title">
+              Your self-study <em>command center</em>.
+            </h1>
           </div>
 
-          <h1 className="layrs-hero-title">
-            What do you want to <em>learn</em> today?
-          </h1>
-
-          {/* Layrs Interactive Command Prompt Box (.pcx) */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (newTaskTitle.trim()) {
-                navigate('/learning-path')
-              }
-            }}
-            className="pcx-card mt-5"
-          >
-            <textarea
-              value={newTaskTitle}
-              onChange={(e) => setNewTaskTitle(e.target.value)}
-              placeholder="Ask anything — system design, distributed databases, low-level design, or add a task..."
-              className="pcx-textarea"
-              rows={2}
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border/60">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => navigate('/learning-path')}
-                  className="pcx-pill active"
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Auto</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/skills')}
-                  className="pcx-pill"
-                >
-                  <Layers3 className="w-3.5 h-3.5" />
-                  <span>Skills</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/learning-path')}
-                  className="pcx-pill"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Roadmap</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('/tasks')}
-                  className="pcx-pill"
-                >
-                  <ListTodo className="w-3.5 h-3.5" />
-                  <span>Tasks</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => navigate('/learning-path')}
-                  className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
-                  title="Voice input"
-                >
-                  <Sparkles className="w-4 h-4 text-orange-500" />
-                </button>
-                <button
-                  type="submit"
-                  disabled={!newTaskTitle.trim()}
-                  className="p-2.5 rounded-2xl bg-orange-600 hover:bg-orange-700 disabled:opacity-40 text-white transition-all shadow-xs"
-                >
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {/* Layrs Suggestion Chips with Colored Dots */}
-          <div className="flex flex-wrap items-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
-              onClick={() => setNewTaskTitle('Design Twitter / X at scale with timeline caching')}
-              className="home-chip"
+              type="button"
+              onClick={() => navigate('/planner')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs"
             >
-              <span className="dot" style={{ backgroundColor: 'var(--cyan, #06b6d4)' }} />
-              <span>Design Twitter at scale</span>
-              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground ml-1" />
+              <Zap className="w-4 h-4" />
+              <span>Run Gap Analysis</span>
             </button>
             <button
-              onClick={() => setNewTaskTitle('How does Google Spanner maintain external consistency with TrueTime?')}
-              className="home-chip"
+              type="button"
+              onClick={() => navigate('/tasks')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
             >
-              <span className="dot" style={{ backgroundColor: 'var(--violet, #8b5cf6)' }} />
-              <span>How does Spanner stay consistent?</span>
-              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground ml-1" />
-            </button>
-            <button
-              onClick={() => setNewTaskTitle('Low Level Design: implement a token bucket rate limiter')}
-              className="home-chip"
-            >
-              <span className="dot" style={{ backgroundColor: 'var(--blue, #3b82f6)' }} />
-              <span>LLD: design a rate limiter</span>
-              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground ml-1" />
-            </button>
-            <button
-              onClick={() => setNewTaskTitle('Walk me through Raft distributed consensus protocol')}
-              className="home-chip"
-            >
-              <span className="dot" style={{ backgroundColor: 'var(--ok, #10b981)' }} />
-              <span>Walk me through Raft</span>
-              <ChevronRight className="w-3.5 h-3.5 text-muted-foreground ml-1" />
+              <ListTodo className="w-4 h-4" />
+              <span>Open Kanban</span>
             </button>
           </div>
         </section>
@@ -413,13 +323,13 @@ const Dashboard = () => {
                 </p>
                 <div className="flex items-center justify-center gap-3">
                   <button 
-                    onClick={() => navigate('/recommend')}
+                    onClick={() => navigate('/planner?tab=path')}
                     className="btn-primary"
                   >
-                    <Sparkles className="w-4 h-4" /> AI Path Recommender
+                    <Sparkles className="w-4 h-4" /> AI Study Path
                   </button>
                   <button 
-                    onClick={() => navigate('/skill-gap')}
+                    onClick={() => navigate('/planner')}
                     className="btn-secondary"
                   >
                     <Zap className="w-4 h-4" /> Skill Gap Analyzer

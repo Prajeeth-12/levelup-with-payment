@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getEffectiveUser, getEffectiveIdToken } from '../firebase';
+import { exportUserData } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 import axios from 'axios';
 import { AppShell } from '../components/layout/AppShell';
@@ -127,8 +128,11 @@ const Profile = () => {
   const [customSkill, setCustomSkill] = useState('');
   const [customInterest, setCustomInterest] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'account' ? 'account' : 'profile';
   const toast = useToast();
   const API_URL = import.meta.env.VITE_API_URL || 'https://levelup-new-backend.onrender.com';
 
@@ -283,15 +287,72 @@ const Profile = () => {
     );
   }
 
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const data = await exportUserData(getEffectiveUser()?.uid);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'levelup-export.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success('Exported your data as JSON');
+    } catch {
+      toast.error('Failed to export data');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <AppShell>
       <div className="page-container">
         <div className="page-header">
           <p className="page-eyebrow">Account</p>
-          <h1 className="page-title">Edit Profile</h1>
-          <p className="page-subtitle">Keep your profile up to date for better career recommendations</p>
+          <h1 className="page-title">Account & Study Profile</h1>
+          <p className="page-subtitle">Manage your self-study profile, target role, and portable data exports</p>
         </div>
 
+        <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1 mb-6">
+          <button
+            type="button"
+            onClick={() => setSearchParams({}, { replace: true })}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'profile' ? 'bg-card text-foreground shadow-2xs border border-border' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Study Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => setSearchParams({ tab: 'account' }, { replace: true })}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'account' ? 'bg-card text-foreground shadow-2xs border border-border' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Data & Account
+          </button>
+        </div>
+
+      {activeTab === 'account' ? (
+        <div className="w-full max-w-3xl space-y-6">
+          <Card className="shadow-sm border border-border">
+            <CardHeader>
+              <CardTitle className="text-lg">Portable Data Export (JSON)</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <p className="text-sm text-muted-foreground">
+                Download your tracked categories, skills, subskills, and Kanban tasks in JSON format.
+              </p>
+              <Button type="button" onClick={handleExport} disabled={exporting}>
+                {exporting ? 'Exporting...' : 'Download JSON'}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
       <div className="w-full max-w-3xl">
 
         <Card className="shadow-sm border border-border bg-white transition-colors">
@@ -537,6 +598,7 @@ const Profile = () => {
           </CardContent>
         </Card>
       </div>
+      )}
       </div>
     </AppShell>
   );

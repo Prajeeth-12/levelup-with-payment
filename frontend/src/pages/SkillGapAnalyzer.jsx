@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useState, useEffect } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import axios from 'axios'
 import { getEffectiveUser, getEffectiveIdToken } from '../firebase'
@@ -165,8 +165,9 @@ const PhaseCard = ({ phase, index }) => {
 }
 
 // ── Main SkillGapAnalyzer Component ───────────────────────────────────────────
-const SkillGapAnalyzer = () => {
+const SkillGapAnalyzer = ({ embedded = false }) => {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { createSkill, refreshSkills } = useSkills()
   const { createTask, refreshTasks } = useTasks()
   const { refreshRoadmap } = useRoadmap()
@@ -174,6 +175,14 @@ const SkillGapAnalyzer = () => {
   const [file, setFile] = useState(null)
   const [jdMode, setJdMode] = useState('custom') // 'custom' | 'role' | 'tool'
   const [jdText, setJdText] = useState('')
+
+  useEffect(() => {
+    const role = searchParams.get('role')
+    if (role && !jdText) {
+      setJdMode('custom')
+      setJdText(role)
+    }
+  }, [searchParams])
   const [selectedPreset, setSelectedPreset] = useState(null)
   const [hoursPerWeek, setHoursPerWeek] = useState(12)
   const [loading, setLoading] = useState(false)
@@ -328,8 +337,9 @@ const SkillGapAnalyzer = () => {
     }
   }
 
+  const Shell = embedded ? React.Fragment : AppShell
   return (
-    <AppShell>
+    <Shell>
       <div className="page-container space-y-8 animate-fade-slide-in max-w-5xl">
         
         {/* Header */}
@@ -764,7 +774,7 @@ const SkillGapAnalyzer = () => {
           )}
         </AnimatePresence>
       </div>
-    </AppShell>
+    </Shell>
   )
 }
 

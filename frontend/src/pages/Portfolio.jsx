@@ -1,14 +1,28 @@
 import React, { useMemo, useState } from 'react'
-import { Download, FileJson, FileText, Award, Zap, TrendingUp, Calendar } from 'lucide-react'
+import { Download, FileJson, FileText, Award, Zap, TrendingUp, Calendar, Share2 } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { PageHeader } from '../components/ui/PageHeader'
 import { useSkills } from '../contexts/SkillContext'
+import { useToast } from '../contexts/ToastContext'
+import { getEffectiveUser } from '../firebase'
 import { motion } from 'framer-motion'
 
 const Portfolio = () => {
   const { categories, skills } = useSkills()
+  const toast = useToast()
   const [exportFormat, setExportFormat] = useState(null)
   const [filterCategory, setFilterCategory] = useState('all')
+  const publicHandle = getEffectiveUser()?.uid || 'dev-bypass-user'
+  const publicUrl = `${window.location.origin}/u/${encodeURIComponent(publicHandle)}`
+
+  const handleCopyShareLink = async () => {
+    try {
+      await navigator.clipboard?.writeText(publicUrl)
+      toast?.success?.(`Copied public link: /u/${publicHandle}`)
+    } catch {
+      window.open(`/u/${encodeURIComponent(publicHandle)}`, '_blank', 'noopener,noreferrer')
+    }
+  }
 
   // Group skills by category and status
   const portfolioData = useMemo(() => {
@@ -154,6 +168,14 @@ const Portfolio = () => {
             />
           </div>
           <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl font-bold text-xs bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
+            >
+              <Share2 className="w-4 h-4 text-orange-500" />
+              <span>Share Public Link</span>
+            </button>
             <div className="relative group">
               <button className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl font-bold text-xs bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs">
                 <Download className="w-4 h-4" />
