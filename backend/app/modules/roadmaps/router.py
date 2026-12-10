@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.core.database import UnitOfWork, get_uow
 from app.core.events import DomainEventBus
+from app.core.quotas import QuotaGuard
 from app.core.security import AuthUser, get_current_user
 from app.domain.models import Roadmap
 from app.modules.roadmaps.use_cases import AdoptRoadmapUseCase
@@ -50,6 +51,7 @@ async def adopt_roadmap(
     user: AuthUser = Depends(get_current_user),
     uow: UnitOfWork = Depends(get_uow),
 ):
+    await QuotaGuard.check_active_roadmap_limit(uow, user.uid)
     use_case = AdoptRoadmapUseCase(uow, DomainEventBus())
     rm = await use_case.execute(user.uid, body.model_dump())
     return _serialize_roadmap(rm)

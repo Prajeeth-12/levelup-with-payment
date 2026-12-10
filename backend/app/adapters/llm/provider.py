@@ -32,3 +32,7 @@ class MockLLMProvider(LLMProvider):
         self, system_prompt: str, payload: Any, fallback: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         return self._response
+
+
+def get_llm_provider() -> LLMProvider:
+    return OpenAICompatibleLLMProvider()
