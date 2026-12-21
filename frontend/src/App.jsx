@@ -14,6 +14,7 @@ const Portfolio = lazy(() => import('./pages/Portfolio'))
 const Tasks = lazy(() => import('./pages/Tasks'))
 const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio'))
 const Planner = lazy(() => import('./pages/Planner'))
+const KnowledgeGraph = lazy(() => import('./pages/KnowledgeGraph'))
 
 function App() {
   const [user, setUser] = useState(null)
@@ -81,6 +82,10 @@ function App() {
         <Route
           path="/skills/:id"
           element={user ? <SkillDetail /> : <Navigate to="/login" />}
+        />
+        <Route
+          path="/graph"
+          element={user ? <KnowledgeGraph /> : <Navigate to="/login" />}
         />
         <Route
           path="/portfolio"

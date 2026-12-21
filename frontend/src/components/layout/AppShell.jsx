@@ -2,19 +2,20 @@ import React, { useState, useEffect } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Layers3, ListTodo,
-  Award, SunMoon, Compass, Sparkles, User, ChevronLeft, Menu, LogOut,
+  Award, SunMoon, Compass, Sparkles, User, ChevronLeft, Menu, LogOut, Network,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
 import { auth, getEffectiveUser } from '../../firebase'
 import { useTheme } from '../../contexts/ThemeContext'
 import { AIChatDrawer } from '../chat/AIChatDrawer'
 
-// ─── Navigation config (5 Core Tabs + 2 Utility Links) ───────────────────────
+// ─── Navigation config ───────────────────────────────────────────────────────
 const NAV_MAIN = [
   { to: '/dashboard', label: 'Home',      icon: LayoutDashboard },
   { to: '/planner',   label: 'Planner',   icon: Compass },
   { to: '/tasks',     label: 'Tasks',     icon: ListTodo },
   { to: '/skills',    label: 'Skills',    icon: Layers3 },
+  { to: '/graph',     label: 'Graph',     icon: Network },
   { to: '/portfolio', label: 'Portfolio', icon: Award },
 ]
 
@@ -101,8 +102,8 @@ export const AppShell = ({ children }) => {
       '/planner':   'planner',
       '/tasks':     'tasks',
       '/skills':    'skills',
+      '/graph':     'graph',
       '/portfolio': 'portfolio',
-      '/pricing':   'pro-plan',
       '/profile':   'account',
     }
     return map[location.pathname] || location.pathname.replace('/', '') || 'home'
