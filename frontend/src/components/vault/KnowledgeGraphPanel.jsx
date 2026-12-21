@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   ArrowRight, BookOpen, Columns2, Download, FileText, FolderUp, ImagePlus, Link2, ListTodo,
-  Maximize2, Network, Plus, Save, Search, Sparkles, Trash2, X, ZoomIn, ZoomOut,
+  Maximize2, MoreVertical, Network, Plus, Save, Search, Sparkles, Trash2, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import { v1Api } from '../../services/v1Api'
 import { resolveAssetUrl } from '../../services/httpClient'
@@ -117,7 +117,18 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const [askResult, setAskResult] = useState(null)
   const [quizResult, setQuizResult] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreRef = useRef(null)
   const [dims, setDims] = useState({ width: 900, height: 540 })
+
+  useEffect(() => {
+    if (!moreOpen) return
+    const onDown = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) setMoreOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [moreOpen])
 
   const loadData = async (nextMode = graphMode) => {
     try {
@@ -499,20 +510,20 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
 
   return (
     <div className="space-y-4">
-      {/* Top Bar: Mode Switcher + Vault Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 card-surface px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* Top Bar: Clean Switcher + Minimal Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3 card-surface px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex p-1 rounded-2xl bg-secondary/90 border border-border gap-1">
             <button
               type="button"
               onClick={() => setWorkspaceTab('graph')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 workspaceTab === 'graph'
                   ? 'bg-card text-foreground shadow-xs border border-border/60'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <Network className="w-3.5 h-3.5 text-orange-500" /> Graph View
+              <Network className="w-3.5 h-3.5 text-orange-500" /> Graph
             </button>
             <button
               type="button"
@@ -520,37 +531,31 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                 setWorkspaceTab('notes')
                 if (!activeNote && notes.length > 0) openNoteById(notes[0].id, false)
               }}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 workspaceTab === 'notes'
                   ? 'bg-card text-foreground shadow-xs border border-border/60'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
-              <FileText className="w-3.5 h-3.5 text-indigo-500" /> Notes &amp; Editor ({notes.length})
+              <FileText className="w-3.5 h-3.5 text-indigo-500" /> Notes ({notes.length})
             </button>
           </div>
 
           {workspaceTab === 'graph' && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <select
+              aria-label="Filter graph layer"
+              value={graphMode}
+              onChange={(e) => setGraphMode(e.target.value)}
+              className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-secondary/70 border border-border text-foreground outline-none focus:border-orange-500/50 cursor-pointer"
+            >
               {GRAPH_MODES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setGraphMode(m.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    graphMode === m.id
-                      ? 'bg-orange-600 text-white shadow-xs'
-                      : 'bg-secondary/70 text-muted-foreground hover:text-foreground hover:bg-secondary'
-                  }`}
-                >
-                  {m.label}
-                </button>
+                <option key={m.id} value={m.id}>{m.label}</option>
               ))}
-            </div>
+            </select>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <input
             ref={fileInputRef}
             id="vault-folder-upload"
@@ -563,41 +568,59 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
             className="hidden"
             onChange={handleFolderUpload}
           />
-          <div className="relative inline-flex items-center gap-1">
-            {NOTE_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => startNewNote(tpl)}
-                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-secondary/80 hover:bg-secondary border border-border text-foreground transition-colors"
-                title={`1-click ${tpl.label} template`}
-              >
-                + {tpl.label}
-              </button>
-            ))}
+          <button
+            type="button"
+            onClick={() => startNewNote()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs active:scale-[0.98]"
+          >
+            <Plus className="w-3.5 h-3.5" /> New Note
+          </button>
+
+          <div className="relative" ref={moreRef}>
             <button
               type="button"
-              onClick={() => startNewNote()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs active:scale-[0.98]"
+              onClick={() => setMoreOpen((v) => !v)}
+              className="p-2 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
+              title="Templates, folder sync & export"
+              aria-label="More vault actions"
             >
-              <Plus className="w-3.5 h-3.5" /> New Note
+              <MoreVertical className="w-4 h-4" />
             </button>
+
+            {moreOpen && (
+              <div className="absolute right-0 mt-1.5 w-52 rounded-2xl bg-card border border-border shadow-xl p-1.5 z-30 space-y-0.5 text-xs">
+                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Quick Templates
+                </div>
+                {NOTE_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => { setMoreOpen(false); startNewNote(tpl) }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
+                  >
+                    + {tpl.label}
+                  </button>
+                ))}
+                <div className="h-px bg-border my-1" />
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => { setMoreOpen(false); fileInputRef.current?.click() }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
+                >
+                  <FolderUp className="w-3.5 h-3.5 text-orange-500" /> Sync .md Folder
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMoreOpen(false); handleExportZip() }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 text-muted-foreground" /> Export .zip
+                </button>
+              </div>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={busy}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary hover:bg-secondary/80 border border-border text-foreground transition-all"
-          >
-            <FolderUp className="w-3.5 h-3.5 text-orange-500" /> Sync .md Folder
-          </button>
-          <button
-            type="button"
-            onClick={handleExportZip}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary hover:bg-secondary/80 border border-border text-foreground transition-all"
-          >
-            <Download className="w-3.5 h-3.5" /> Export .zip
-          </button>
         </div>
       </div>
 
@@ -605,15 +628,14 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       {workspaceTab === 'graph' ? (
         <div
           ref={containerRef}
-          className="card-surface vault-canvas-bg overflow-hidden relative w-full min-w-0 h-[calc(100vh-14.5rem)] min-h-[480px]"
+          className="card-surface vault-canvas-bg overflow-hidden relative w-full min-w-0 h-[calc(100vh-13.5rem)] min-h-[480px]"
         >
           {/* Floating Glassmorphic Legend */}
-          <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap items-center gap-3 px-3.5 py-1.5 rounded-full bg-card/85 backdrop-blur-md border border-border shadow-xs text-[11px] font-semibold text-muted-foreground pointer-events-none">
+          <div className="absolute top-3.5 left-3.5 z-10 flex flex-wrap items-center gap-3 px-3 py-1.5 rounded-full bg-card/85 backdrop-blur-md border border-border shadow-xs text-[11px] font-semibold text-muted-foreground pointer-events-none">
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-indigo-500" /> Notes</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Tasks</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Mastered</span>
             <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-orange-500" /> In Progress</span>
-            <span className="hidden sm:inline text-muted-foreground/70">• Click node to inspect</span>
           </div>
 
           {/* Floating Glassmorphic Zoom Controls */}
@@ -934,13 +956,6 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setWorkspaceTab('graph')}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-semibold transition-colors"
-                    >
-                      <Network className="w-3.5 h-3.5 text-orange-500" /> Graph
-                    </button>
                     <div className="inline-flex p-0.5 rounded-xl bg-secondary border border-border">
                       {[
                         { id: 'preview', label: 'Read' },
@@ -1090,28 +1105,30 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleExtractTasks}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-semibold transition-colors"
-                      >
-                        <ListTodo className="w-3.5 h-3.5 text-orange-500" /> Extract Tasks
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleLinkRelated}
-                        disabled={busy || !activeNote.id}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-semibold transition-colors"
-                        title="Find and link conceptually related notes across your Vault"
-                      >
-                        <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> Link Related
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border shrink-0">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={handleLinkRelated}
+                          disabled={busy || !activeNote.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                          title="Find and link related notes across your Vault"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-indigo-500" /> Link Related
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExtractTasks}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          <ListTodo className="w-3.5 h-3.5 text-orange-500" /> Extract Tasks
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={handleQuizFromNote}
                         disabled={busy}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-all shadow-xs"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-all shadow-xs"
                       >
                         <Sparkles className="w-3.5 h-3.5" /> Quiz Me
                       </button>
