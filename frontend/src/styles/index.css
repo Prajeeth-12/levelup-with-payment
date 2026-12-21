@@ -276,7 +276,12 @@
     min-height: 7rem;
   }
 
-  /* ── Cloud Vault Markdown Viewer ── */
+  /* ── Cloud Vault Markdown Viewer & Graph Canvas ── */
+  .vault-canvas-bg {
+    background-image: radial-gradient(circle, hsl(var(--border)) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
   .vault-markdown {
     @apply text-[13px] leading-relaxed text-foreground space-y-2.5 break-words;
   }
