@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from app.adapters.llm.provider import LLMProvider, get_llm_provider
+from app.adapters.storage.blob_store import BlobStore, get_blob_store
 from app.core.database import UnitOfWork, get_uow
 from app.core.quotas import QuotaGuard
 from app.core.security import AuthUser, get_current_user
@@ -34,6 +35,82 @@ async def generate_diagnostic_quiz(
         {"topic": body.topic},
         fallback=fallback,
     )
+
+
+class VaultQuizIn(BaseModel):
+    note_id: str
+
+
+class VaultAskIn(BaseModel):
+    question: str = Field(..., min_length=1)
+
+
+@router.post("/vault-quiz")
+async def generate_vault_quiz(
+    body: VaultQuizIn,
+    user: AuthUser = Depends(QuotaGuard.require_pro),
+    uow: UnitOfWork = Depends(get_uow),
+    store: BlobStore = Depends(get_blob_store),
+    llm: LLMProvider = Depends(get_llm_provider),
+):
+    note = await uow.vault.get(body.note_id)
+    if not note or note.user_id != user.uid:
+        raise HTTPException(status_code=404, detail="Vault note not found")
+
+    raw = store.get_object(note.s3_key)
+    note_text = raw.decode("utf-8") if raw is not None else note.content_excerpt
+    fallback = {
+        "topic": note.title,
+        "questions": [
+            {
+                "q": f"What key concept is captured in '{note.title}'?",
+                "options": [note.content_excerpt[:80] or note.title, "Unrelated topic"],
+                "answer_index": 0,
+            }
+        ],
+    }
+    quiz = await llm.generate_json(
+        "Generate 3 diagnostic multiple-choice questions strictly grounded in the user's study note.",
+        {"title": note.title, "note_content": note_text[:4000]},
+        fallback=fallback,
+    )
+    return {**quiz, "source_note": {"id": note.id, "title": note.title, "file_path": note.file_path}}
+
+
+@router.post("/vault-ask")
+async def ask_vault_agent(
+    body: VaultAskIn,
+    user: AuthUser = Depends(QuotaGuard.require_pro),
+    uow: UnitOfWork = Depends(get_uow),
+    store: BlobStore = Depends(get_blob_store),
+    llm: LLMProvider = Depends(get_llm_provider),
+):
+    matches = uow.vault.search(user.uid, body.question, limit=5)
+    if not matches:
+        matches = uow.vault.list_by_user(user.uid)[:3]
+
+    citations = []
+    snippets = []
+    for note in matches:
+        raw = store.get_object(note.s3_key)
+        text = raw.decode("utf-8") if raw is not None else note.content_excerpt
+        citations.append({"id": note.id, "title": note.title, "file_path": note.file_path})
+        snippets.append({"file_path": note.file_path, "title": note.title, "content": text[:1500]})
+
+    fallback = {
+        "answer": (
+            f"Found {len(citations)} relevant note(s) in your vault: "
+            + ", ".join(c["title"] for c in citations)
+            if citations
+            else "No matching notes found in your vault yet."
+        )
+    }
+    res = await llm.generate_json(
+        "Answer the learner's question using their personal vault notes and return JSON {\"answer\": \"...\"}.",
+        {"question": body.question, "notes": snippets},
+        fallback=fallback,
+    )
+    return {"answer": res.get("answer", fallback["answer"]), "citations": citations}
 
 
 @router.post("/gap-quota-check")
