@@ -40,6 +40,8 @@ def _build_client() -> Optional[Dict[str, Any]]:
         or os.getenv("MINIMAX_MODEL")
         or "nvidia/nemotron-3.5-lightning-30b-a3b"
     )
+    fast_model = os.getenv("OPENAI_FAST_MODEL") or model
+    vision_model = os.getenv("OPENAI_VISION_MODEL") or None
 
     if api_key and AsyncOpenAI is not None:
         client = AsyncOpenAI(
@@ -48,8 +50,13 @@ def _build_client() -> Optional[Dict[str, Any]]:
             timeout=REQUEST_TIMEOUT,
             max_retries=0,
         )
-        logger.info("LLM client initialized: %s @ %s", model, base_url)
-        return {"client": client, "model": model}
+        logger.info("LLM client initialized: %s (fast=%s) @ %s", model, fast_model, base_url)
+        return {
+            "client": client,
+            "model": model,
+            "fast_model": fast_model,
+            "vision_model": vision_model,
+        }
 
     if AsyncAzureOpenAI is not None:
         azure_key = os.getenv("AZURE_OPENAI_API_KEY")
@@ -99,19 +106,24 @@ def parse_llm_json(content: str) -> Optional[Dict[str, Any]]:
 
 
 async def ask_ai(
-    system_prompt: str, payload: Dict[str, Any], fallback: Dict[str, Any]
+    system_prompt: str, payload: Dict[str, Any], fallback: Dict[str, Any], use_fast: bool = False
 ) -> Dict[str, Any]:
     client_info = get_client()
     if client_info is None:
         return fallback
 
+    target_model = client_info.get("fast_model", client_info["model"]) if use_fast else client_info["model"]
+    from app.services.ai_guardrails import JSON_STRICT_SYSTEM_PREFIX
+
+    strict_prompt = system_prompt if system_prompt.startswith(JSON_STRICT_SYSTEM_PREFIX) else f"{JSON_STRICT_SYSTEM_PREFIX}{system_prompt}"
+
     for attempt in range(MAX_RETRIES + 1):
         try:
             response = await client_info["client"].chat.completions.create(
-                model=client_info["model"],
+                model=target_model,
                 temperature=0.2,
                 messages=[
-                    {"role": "system", "content": system_prompt},
+                    {"role": "system", "content": strict_prompt},
                     {"role": "user", "content": json.dumps(payload)},
                 ],
             )

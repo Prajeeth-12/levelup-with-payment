@@ -104,32 +104,32 @@ const DroppableColumn = ({
       }`}
     >
       {/* Column Header */}
-      <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-border/80 dark:border-border/60">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-border/80 dark:border-border/60">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-8 h-8 rounded-xl flex items-center justify-center border ${col.colorCls}`}
+            className={`w-8 h-8 rounded-xl flex items-center justify-center border shrink-0 ${col.colorCls}`}
           >
             <ColumnIcon className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-foreground dark:text-foreground">
+              <h3 className="text-sm font-bold text-foreground dark:text-foreground truncate">
                 {col.title}
               </h3>
               <span
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold ${col.headerBadge}`}
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold shrink-0 ${col.headerBadge}`}
               >
                 {colTasks.length}
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground dark:text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground dark:text-muted-foreground truncate">
               {col.subtitle}
             </p>
           </div>
         </div>
 
         {/* High Priority indicator + Sort selector */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0 max-w-full">
           {highCount > 0 && (
             <span
               title={`${highCount} High Priority Tasks`}
@@ -141,12 +141,14 @@ const DroppableColumn = ({
           )}
 
           {/* Sort selector */}
-          <div className="relative group/sort">
+          <div className="relative group/sort max-w-full">
             <select
+              id={`sort-${col.id.toLowerCase()}`}
+              name={`sort_${col.id.toLowerCase()}`}
               value={currentSort}
               onChange={(e) => onSortChange(col.id, e.target.value)}
               aria-label={`Sort ${col.title} tasks`}
-              className="text-[10px] font-semibold bg-white dark:bg-zinc-800 text-muted-foreground dark:text-gray-300 border border-border dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-orange-500 cursor-pointer"
+              className="max-w-full text-[10px] font-semibold bg-white dark:bg-zinc-800 text-muted-foreground dark:text-gray-300 border border-border dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-orange-500 cursor-pointer"
             >
               <option value="priority">⚡ By Priority</option>
               <option value="deadline">⏰ By Deadline</option>
@@ -368,7 +370,7 @@ export const TaskColumnBoard = ({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-6 items-start">
+      <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(270px,1fr))] gap-5 lg:gap-6 items-start">
         {COLUMNS.map((col) => {
           const colTasks = columnData[col.id] || []
           const currentSort = columnSorts[col.id] || 'priority'

@@ -64,7 +64,7 @@ const SkillDetail = () => {
   const handleDeleteSkill = async () => {
     await deleteSkill(skill.id)
     setConfirmDelete(false)
-    navigate('/skills')
+    navigate('/portfolio?tab=skills')
   }
 
   const handleAddSubskills = () => {
@@ -103,7 +103,7 @@ const SkillDetail = () => {
       })
       setAiResult(result)
       if (Array.isArray(result?.subskills)) {
-        setNewSubskillInput(result.subskills.join('\n'))
+        setNewSubskillInput(result.subskills.map((s) => s?.title || s).join('\n'))
       }
     } finally {
       setAiLoading(false)
@@ -138,7 +138,7 @@ const SkillDetail = () => {
           <PageHeader title="Skill Detail" subtitle="This skill could not be found." />
           <div className="card-surface p-6">
             <p className="text-sm text-muted-foreground">Skill not found.</p>
-            <Button variant="outline" className="rounded-lg mt-4" onClick={() => navigate('/skills')}>
+            <Button variant="outline" className="rounded-lg mt-4" onClick={() => navigate('/portfolio?tab=skills')}>
               <ArrowLeft className="w-4 h-4 mr-2" />
               Back to skills
             </Button>
@@ -156,7 +156,7 @@ const SkillDetail = () => {
           subtitle={`${category?.name || 'Uncategorized'} - ${skill.description || 'Skill detail and learning controls.'}`}
           actions={
             <div className="flex items-center gap-2">
-              <Button variant="outline" className="rounded-lg" onClick={() => navigate('/skills')}>
+              <Button variant="outline" className="rounded-lg" onClick={() => navigate('/portfolio?tab=skills')}>
                 <ArrowLeft className="w-4 h-4 mr-2" />
                 Back
               </Button>

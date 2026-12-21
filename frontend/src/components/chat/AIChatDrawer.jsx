@@ -52,22 +52,22 @@ const PAGE_META = {
       { label: '✨ Summarize this page', prompt: 'Summarize my roadmap progress and linked skills.' },
     ],
   },
-  skills: {
-    label: 'Skills Tracker',
+  'skills & portfolio': {
+    label: 'Skills & Portfolio',
     prompts: [
       { label: '📊 Audit skill gaps', prompt: 'Audit my tracked skills and point out what I should level up next.' },
+      { label: '🏆 Highlight strengths', prompt: 'Summarize my portfolio readiness based on my completed tasks and skills.' },
       { label: '🎙️ Mock interview', prompt: 'Ask me an interview question on my highest-priority skill.' },
       { label: '➕ Add practice task', prompt: 'Create a practice task to boost my lowest-progress skill.' },
-      { label: '✨ Summarize skills', prompt: 'Summarize my current skills progress and strengths.' },
     ],
   },
   portfolio: {
-    label: 'Portfolio',
+    label: 'Skills & Portfolio',
     prompts: [
+      { label: '📊 Audit skill gaps', prompt: 'Audit my tracked skills and point out what I should level up next.' },
       { label: '🏆 Highlight strengths', prompt: 'Summarize my portfolio readiness based on my completed tasks and skills.' },
-      { label: '💡 Project idea', prompt: 'Suggest a portfolio project combining my top skills and vault notes.' },
-      { label: '🔍 Inspect GitHub Repo', prompt: 'Analyze https://github.com/facebook/react and give feedback for portfolio quality.' },
-      { label: '✨ Summarize this page', prompt: 'Summarize this page and suggest how to strengthen my public profile.' },
+      { label: '🎙️ Mock interview', prompt: 'Ask me an interview question on my highest-priority skill.' },
+      { label: '➕ Add practice task', prompt: 'Create a practice task to boost my lowest-progress skill.' },
     ],
   },
 }
@@ -187,12 +187,13 @@ export const AIChatDrawer = ({
           role: m.role,
           content: m.content,
           suggestedFollowUps: m.suggestedFollowUps || [],
+          pendingActions: m.pendingActions || [],
           actionsExecuted: m.actionsExecuted || [],
         }))
         localStorage.setItem(getLocalChatKey(uid), JSON.stringify(compact))
       } catch {}
       if (auth.currentUser?.uid) saveChatHistory(messages, auth.currentUser.uid)
-    }, 800)
+    }, 250)
     return () => clearTimeout(timer)
   }, [messages, historyLoaded])
 
@@ -458,13 +459,30 @@ export const AIChatDrawer = ({
           streamingActions.push(action)
         },
         onDone: (event) => {
-          const allActions = [...streamingActions, ...(event.actions || [])]
+          const allActions = (event.actions && event.actions.length > 0) ? event.actions : streamingActions
           const followUps = event.suggestedFollowUps || []
-          setMessages(prev => prev.map(m =>
-            m.id === streamingMsgId
-              ? { ...m, content: streamingText || 'Here is what I found for you!', pendingActions: allActions, suggestedFollowUps: followUps, isStreaming: false }
-              : m
-          ))
+          setMessages(prev => {
+            const updated = prev.map(m =>
+              m.id === streamingMsgId
+                ? { ...m, content: streamingText || 'Here is what I found for you!', pendingActions: allActions, suggestedFollowUps: followUps, isStreaming: false }
+                : m
+            )
+            const uid = getEffectiveUser()?.uid
+            if (uid) {
+              try {
+                const compact = updated.slice(-40).map(m => ({
+                  id: m.id,
+                  role: m.role,
+                  content: m.content,
+                  suggestedFollowUps: m.suggestedFollowUps || [],
+                  pendingActions: m.pendingActions || [],
+                  actionsExecuted: m.actionsExecuted || [],
+                }))
+                localStorage.setItem(getLocalChatKey(uid), JSON.stringify(compact))
+              } catch {}
+            }
+            return updated
+          })
           if (streamingText) speakText(streamingText)
         },
         onError: async () => {

@@ -40,7 +40,7 @@ const SlideOver = ({ title, isOpen, onClose, onSubmit, children, actions }) => {
 }
 
 // ─── Skills Page ─────────────────────────────────────────────────────────────
-const Skills = () => {
+const Skills = ({ embedded = false }) => {
   const navigate = useNavigate()
   const { categories, skills, loading, createCategory, updateCategory, deleteCategory, createSkill, updateSkill, deleteSkill } = useSkills()
   const { goals = [], addGoal, editGoal, removeGoal } = useGoals()
@@ -117,9 +117,11 @@ const Skills = () => {
     setShowSkillForm(false)
   }
 
+  const Shell = embedded ? React.Fragment : AppShell
+
   return (
-    <AppShell>
-      <div className="page-container animate-fade-slide-in">
+    <Shell>
+      <div className={`page-container animate-fade-slide-in ${embedded ? '!pt-5' : ''}`}>
         <PageHeader 
           title="Skills & Career Goals" 
           subtitle="Set your target goals, group skills by category, and track your mastery." 
@@ -400,7 +402,7 @@ const Skills = () => {
       />
 
       </div>
-    </AppShell>
+    </Shell>
   )
 }
 

@@ -8,7 +8,6 @@ const SignUp = lazy(() => import('./components/ui/SignUp'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Profile = lazy(() => import('./pages/Profile'))
 const ProfileSetup = lazy(() => import('./components/ProfileSetup'))
-const Skills = lazy(() => import('./pages/Skills'))
 const SkillDetail = lazy(() => import('./pages/SkillDetail'))
 const Portfolio = lazy(() => import('./pages/Portfolio'))
 const Tasks = lazy(() => import('./pages/Tasks'))
@@ -77,7 +76,7 @@ function App() {
         />
         <Route
           path="/skills"
-          element={user ? <Skills /> : <Navigate to="/login" />}
+          element={user ? <Navigate to="/portfolio?tab=skills" replace /> : <Navigate to="/login" />}
         />
         <Route
           path="/skills/:id"

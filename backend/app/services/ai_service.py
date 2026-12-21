@@ -21,7 +21,10 @@ async def generate_subskills(payload: Dict[str, Any]) -> Dict[str, Any]:
         'subskills': _make_subskills(skill_name),
         'source': 'fallback',
     }
-    system_prompt = 'Return JSON with skillName and subskills array of {title, done} only.'
+    system_prompt = (
+        'Generate 5 to 8 practical learning subskills as strict JSON with keys '
+        '"skillName" (string) and "subskills" (non-empty array of {"title": string, "done": false}).'
+    )
     return await ask_ai(system_prompt, payload, fallback)
 
 

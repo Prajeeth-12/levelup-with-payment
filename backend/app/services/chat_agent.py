@@ -5,25 +5,16 @@ import re
 from typing import Any, Dict, List, Optional
 import urllib.request
 from app.services.llm_client import get_client, parse_llm_json
+from app.services.ai_guardrails import (
+    CHAT_SYSTEM_PROMPT,
+    ONBOARDING_SYSTEM_PROMPT,
+    check_query_guardrail,
+    derive_follow_ups,
+    sanitize_agent_actions,
+    sanitize_reply_markdown,
+)
 
 logger = logging.getLogger("levelup.chat_agent")
-
-CHAT_SYSTEM_PROMPT = """You are LevelUP AI Assistant — an expert career coach, coding mentor, and Chrome-style docked study copilot.
-
-You live in a docked side panel alongside the user's workspace and have access to their live page context (`currentPage`), active skills, tasks, roadmaps, and Cloud Vault markdown notes (`vaultNotes`) when shared.
-
-Your capabilities:
-1. **Page & Vault Copilot**: Explain, summarize, and connect concepts across what the user is currently viewing and their stored vault notes.
-2. **Mentorship**: Concise, encouraging advice on coding, DSA, system design, and career growth.
-3. **Workspace Actions**: Use the provided tools to create/update/delete tasks and skills when the user asks. You can chain multiple tool calls in one turn.
-4. **Vision & GitHub**: Analyze architecture diagrams, code screenshots, and GitHub repos.
-
-Guidelines:
-- Use clean markdown formatting (bullets, bold, code blocks, cite note titles/paths when referencing vault notes).
-- When updating tasks/skills, match by title from the context provided.
-- Be encouraging, technical yet accessible.
-- After answering, suggest 2-3 crisp follow-up prompts tailored to the active page.
-"""
 
 AGENT_TOOLS = [
     {
@@ -294,6 +285,7 @@ def _smart_fallback_response(query: str, context: Dict[str, Any]) -> Dict[str, A
 def _build_llm_messages(
     messages: List[Dict[str, Any]],
     context: Dict[str, Any],
+    allow_images: bool = True,
 ) -> List[Dict[str, Any]]:
     context_str = json.dumps(context, indent=2)
     system = f"{CHAT_SYSTEM_PROMPT}\n\n### Current User Context:\n{context_str}\n"
@@ -302,7 +294,7 @@ def _build_llm_messages(
         role = m.get("role", "user")
         content = m.get("content", "")
         image = m.get("image")
-        if role == "user" and image:
+        if role == "user" and image and allow_images:
             llm_messages.append({
                 "role": "user",
                 "content": [
@@ -310,16 +302,43 @@ def _build_llm_messages(
                     {"type": "image_url", "image_url": {"url": image}},
                 ],
             })
+        elif role == "user" and image:
+            note = "\n\n[Note: User attached an image, but the active LLM model is text-only. Answer what you can from text and ask them to describe or paste the diagram/code text if needed.]"
+            llm_messages.append({"role": "user", "content": (content or "Please help with this diagram.") + note})
         else:
             llm_messages.append({"role": role, "content": content})
     return llm_messages
+
+
+def _serialize_tool_msg(msg: Any) -> Dict[str, Any]:
+    return {
+        "role": "assistant",
+        "content": getattr(msg, "content", None) or "",
+        "tool_calls": [
+            {
+                "id": tc.id,
+                "type": "function",
+                "function": {
+                    "name": tc.function.name,
+                    "arguments": tc.function.arguments if isinstance(tc.function.arguments, str) else json.dumps(tc.function.arguments),
+                },
+            }
+            for tc in (getattr(msg, "tool_calls", None) or [])
+        ],
+    }
+
+
+def _select_chat_model(client_info: Dict[str, Any], messages: List[Dict[str, Any]]) -> str:
+    has_image = any(m.get("image") for m in messages[-10:])
+    if has_image and client_info.get("vision_model"):
+        return client_info["vision_model"]
+    return client_info["model"]
 
 
 async def process_chat_message(
     messages: List[Dict[str, Any]],
     context: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    client_info = get_client()
     context = context or {}
     last_user_query = ""
 
@@ -328,6 +347,16 @@ async def process_chat_message(
             raw = m.get("content", "")
             last_user_query = raw if isinstance(raw, str) else ""
             break
+
+    blocked_reply = check_query_guardrail(last_user_query)
+    if blocked_reply:
+        return {
+            "reply": blocked_reply,
+            "actions": [],
+            "suggestedFollowUps": derive_follow_ups(context, []),
+        }
+
+    client_info = get_client()
 
     # GitHub URL enrichment
     if "github.com/" in last_user_query:
@@ -339,7 +368,10 @@ async def process_chat_message(
     if client_info is None:
         return _smart_fallback_response(last_user_query, context)
 
-    llm_messages = _build_llm_messages(messages, context)
+    has_image = any(m.get("image") for m in messages[-10:])
+    allow_images = not has_image or bool(client_info.get("vision_model"))
+    target_model = _select_chat_model(client_info, messages)
+    llm_messages = _build_llm_messages(messages, context, allow_images=allow_images)
     collected_actions: List[Dict[str, Any]] = []
 
     try:
@@ -347,8 +379,8 @@ async def process_chat_message(
         for _iteration in range(5):
             try:
                 response = await client_info["client"].chat.completions.create(
-                    model=client_info["model"],
-                    temperature=0.4,
+                    model=target_model,
+                    temperature=0.25,
                     messages=llm_messages,
                     tools=AGENT_TOOLS,
                     tool_choice="auto",
@@ -356,8 +388,8 @@ async def process_chat_message(
             except Exception:
                 # Model may not support tools param — fall back to no-tools call
                 response = await client_info["client"].chat.completions.create(
-                    model=client_info["model"],
-                    temperature=0.4,
+                    model=target_model,
+                    temperature=0.25,
                     messages=llm_messages,
                 )
 
@@ -366,7 +398,7 @@ async def process_chat_message(
 
             # If the model made tool calls, collect them and feed results back
             if hasattr(msg, "tool_calls") and msg.tool_calls:
-                llm_messages.append(msg)
+                llm_messages.append(_serialize_tool_msg(msg))
                 for tc in msg.tool_calls:
                     args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
                     action = _tool_call_to_action(tc.function.name, args)
@@ -374,7 +406,7 @@ async def process_chat_message(
                     llm_messages.append({
                         "role": "tool",
                         "tool_call_id": tc.id,
-                        "content": json.dumps({"status": "queued", "action": action["type"], "details": action["data"]}),
+                        "content": json.dumps({"status": "staged_for_user_approval", "action": action["type"], "details": action["data"]}),
                     })
                 continue
 
@@ -387,20 +419,18 @@ async def process_chat_message(
                 old_actions = parsed.get("actions", [])
                 if isinstance(old_actions, list):
                     collected_actions.extend(old_actions)
+                safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
                 return {
-                    "reply": parsed["reply"],
-                    "actions": collected_actions,
-                    "suggestedFollowUps": parsed.get("suggestedFollowUps", []),
+                    "reply": sanitize_reply_markdown(parsed["reply"]),
+                    "actions": safe_actions,
+                    "suggestedFollowUps": parsed.get("suggestedFollowUps") or derive_follow_ups(context, safe_actions),
                 }
 
+            safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
             return {
-                "reply": content.strip() or "Here's what I found for you!",
-                "actions": collected_actions,
-                "suggestedFollowUps": [
-                    "Tell me more",
-                    "Add this as a task",
-                    "How do I practice this?",
-                ],
+                "reply": sanitize_reply_markdown(content) or "Here is what I found for you.",
+                "actions": safe_actions,
+                "suggestedFollowUps": derive_follow_ups(context, safe_actions),
             }
 
     except Exception as e:
@@ -515,7 +545,6 @@ async def stream_chat_response(
     context: Optional[Dict[str, Any]] = None,
 ):
     """Async generator yielding SSE events for streaming chat responses."""
-    client_info = get_client()
     context = context or {}
     last_user_query = ""
 
@@ -525,14 +554,22 @@ async def stream_chat_response(
             last_user_query = raw if isinstance(raw, str) else ""
             break
 
+    def _sse(data: Dict[str, Any]) -> str:
+        return f"data: {json.dumps(data)}\n\n"
+
+    blocked_reply = check_query_guardrail(last_user_query)
+    if blocked_reply:
+        yield _sse({"type": "token", "content": blocked_reply})
+        yield _sse({"type": "done", "actions": [], "suggestedFollowUps": derive_follow_ups(context, [])})
+        return
+
+    client_info = get_client()
+
     if "github.com/" in last_user_query:
         import asyncio
         github_info = await asyncio.to_thread(_fetch_github_repo_summary, last_user_query)
         if github_info:
             context["githubInspection"] = github_info
-
-    def _sse(data: Dict[str, Any]) -> str:
-        return f"data: {json.dumps(data)}\n\n"
 
     if client_info is None:
         fallback = _smart_fallback_response(last_user_query, context)
@@ -540,7 +577,10 @@ async def stream_chat_response(
         yield _sse({"type": "done", "actions": fallback["actions"], "suggestedFollowUps": fallback["suggestedFollowUps"]})
         return
 
-    llm_messages = _build_llm_messages(messages, context)
+    has_image = any(m.get("image") for m in messages[-10:])
+    allow_images = not has_image or bool(client_info.get("vision_model"))
+    target_model = _select_chat_model(client_info, messages)
+    llm_messages = _build_llm_messages(messages, context, allow_images=allow_images)
     collected_actions: List[Dict[str, Any]] = []
 
     try:
@@ -549,16 +589,16 @@ async def stream_chat_response(
             # Non-streaming call for tool-calling iterations
             try:
                 response = await client_info["client"].chat.completions.create(
-                    model=client_info["model"],
-                    temperature=0.4,
+                    model=target_model,
+                    temperature=0.25,
                     messages=llm_messages,
                     tools=AGENT_TOOLS,
                     tool_choice="auto",
                 )
             except Exception:
                 response = await client_info["client"].chat.completions.create(
-                    model=client_info["model"],
-                    temperature=0.4,
+                    model=target_model,
+                    temperature=0.25,
                     messages=llm_messages,
                 )
 
@@ -566,24 +606,27 @@ async def stream_chat_response(
             msg = choice.message
 
             if hasattr(msg, "tool_calls") and msg.tool_calls:
-                llm_messages.append(msg)
+                llm_messages.append(_serialize_tool_msg(msg))
                 for tc in msg.tool_calls:
                     args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
                     action = _tool_call_to_action(tc.function.name, args)
                     collected_actions.append(action)
-                    yield _sse({"type": "tool_call", "action": action})
                     llm_messages.append({
                         "role": "tool",
                         "tool_call_id": tc.id,
-                        "content": json.dumps({"status": "queued", "action": action["type"], "details": action["data"]}),
+                        "content": json.dumps({"status": "staged_for_user_approval", "action": action["type"], "details": action["data"]}),
                     })
                 continue
+
+            safe_actions = sanitize_agent_actions(last_user_query, collected_actions)
+            for act in safe_actions:
+                yield _sse({"type": "tool_call", "action": act})
 
             # Final iteration — stream the text response
             try:
                 stream = await client_info["client"].chat.completions.create(
-                    model=client_info["model"],
-                    temperature=0.4,
+                    model=target_model,
+                    temperature=0.25,
                     messages=llm_messages,
                     stream=True,
                 )
@@ -593,11 +636,15 @@ async def stream_chat_response(
                         yield _sse({"type": "token", "content": delta.content})
             except Exception:
                 # Streaming not supported — send the already-fetched content as one chunk
-                content = msg.content or ""
-                if content.strip():
+                content = sanitize_reply_markdown(msg.content or "")
+                if content:
                     yield _sse({"type": "token", "content": content})
 
-            yield _sse({"type": "done", "actions": collected_actions, "suggestedFollowUps": ["Tell me more", "Add this as a task", "How do I practice this?"]})
+            yield _sse({
+                "type": "done",
+                "actions": safe_actions,
+                "suggestedFollowUps": derive_follow_ups(context, safe_actions),
+            })
             return
 
     except Exception as e:
@@ -605,17 +652,6 @@ async def stream_chat_response(
         fallback = _smart_fallback_response(last_user_query, context)
         yield _sse({"type": "token", "content": fallback["reply"]})
         yield _sse({"type": "done", "actions": fallback["actions"], "suggestedFollowUps": fallback["suggestedFollowUps"]})
-
-
-ONBOARDING_SYSTEM_PROMPT = """You are the LevelUP onboarding agent. A new user just finished profile setup.
-
-Based on their profile, use the provided tools to set up their workspace:
-1. Create 3-5 skills they should track (based on their listed skills and career goal)
-2. Create 1 task per skill — the first concrete learning step
-3. Keep priorities realistic: 1-2 HIGH, rest MEDIUM
-
-After calling the tools, write a short welcome message summarizing what you set up.
-Be encouraging but concise — 3-4 sentences max."""
 
 
 async def run_onboarding_agent(profile: Dict[str, Any]) -> Dict[str, Any]:

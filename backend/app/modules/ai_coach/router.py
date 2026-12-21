@@ -69,8 +69,13 @@ async def generate_vault_quiz(
             }
         ],
     }
+    system_prompt = (
+        'Generate 3 concise diagnostic multiple-choice questions strictly grounded in the note content. '
+        'Return JSON {"topic": "...", "questions": [{"q": "...", "options": ["...", "..."], "answer_index": 0}]}. '
+        'Do not invent external facts.'
+    )
     quiz = await llm.generate_json(
-        "Generate 3 diagnostic multiple-choice questions strictly grounded in the user's study note.",
+        system_prompt,
         {"title": note.title, "note_content": note_text[:4000]},
         fallback=fallback,
     )
@@ -106,7 +111,8 @@ async def ask_vault_agent(
         )
     }
     res = await llm.generate_json(
-        "Answer the learner's question using their personal vault notes and return JSON {\"answer\": \"...\"}.",
+        'Answer strictly using the learner vault notes below. Format `answer` in clean concise markdown '
+        '(<= 120 words, bulleted, cite note titles) and return JSON {"answer": "..."}.',
         {"question": body.question, "notes": snippets},
         fallback=fallback,
     )

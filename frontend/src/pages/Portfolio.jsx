@@ -1,13 +1,24 @@
 import React, { useMemo, useState } from 'react'
-import { Download, FileJson, FileText, Award, Zap, TrendingUp, Calendar, Share2 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Download, FileJson, FileText, Award, Layers3, Share2 } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { PageHeader } from '../components/ui/PageHeader'
 import { useSkills } from '../contexts/SkillContext'
 import { useToast } from '../contexts/ToastContext'
 import { getEffectiveUser } from '../firebase'
 import { motion } from 'framer-motion'
+import Skills from './Skills'
 
 const Portfolio = () => {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = searchParams.get('tab') === 'skills' ? 'skills' : 'showcase'
+  const setTab = (tab) => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'skills') next.set('tab', 'skills')
+    else next.delete('tab')
+    setSearchParams(next, { replace: true })
+  }
+
   const { categories, skills } = useSkills()
   const toast = useToast()
   const [exportFormat, setExportFormat] = useState(null)
@@ -159,12 +170,45 @@ const Portfolio = () => {
 
   return (
     <AppShell>
-      <div className="page-container space-y-8 animate-fade-slide-in">
+      {/* Unified Skills & Portfolio Mode Switcher */}
+      <div className="page-container !pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1 w-fit">
+          <button
+            type="button"
+            onClick={() => setTab('showcase')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'showcase'
+                ? 'bg-card text-foreground shadow-2xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Award className="w-3.5 h-3.5 text-orange-500" />
+            <span>Portfolio & Export</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('skills')}
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              activeTab === 'skills'
+                ? 'bg-card text-foreground shadow-2xs border border-border'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Layers3 className="w-3.5 h-3.5 text-orange-500" />
+            <span>Manage Skills & Goals</span>
+          </button>
+        </div>
+      </div>
+
+      {activeTab === 'skills' ? (
+        <Skills embedded />
+      ) : (
+      <div className="page-container !pt-5 space-y-8 animate-fade-slide-in">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <PageHeader
-              title="Career Portfolio"
-              subtitle="Showcase your verified skills, track certifications, and monitor your engineering readiness."
+              title="Skills & Portfolio Showcase"
+              subtitle="Showcase your verified skills, share your public profile, and export portable career reports."
             />
           </div>
           <div className="flex gap-2">
@@ -254,8 +298,8 @@ const Portfolio = () => {
               onClick={() => setFilterCategory(cat.id)}
               className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                 filterCategory === cat.id
-                  ? 'bg-black text-white'
-                  : 'bg-secondary text-foreground/90 hover:bg-gray-200'
+                  ? 'bg-orange-600 text-white'
+                  : 'bg-secondary text-foreground/90 hover:bg-secondary/80'
               }`}
             >
               {cat.name}
@@ -272,8 +316,16 @@ const Portfolio = () => {
               </div>
               <h3 className="text-lg font-bold text-foreground mt-4">No skills yet</h3>
               <p className="text-sm text-muted-foreground mt-2 max-w-sm mb-6">
-                Start building your portfolio by adding skills in the Skills tab or through the AI Skill Gap Analyzer.
+                Start building your portfolio by adding skills and goals or generating a plan in the AI Skill Gap Analyzer.
               </p>
+              <button
+                type="button"
+                onClick={() => setTab('skills')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs"
+              >
+                <Layers3 className="w-4 h-4" />
+                <span>Manage Skills & Goals</span>
+              </button>
             </div>
           ) : (
             filteredData.map((group, idx) => (
@@ -284,7 +336,7 @@ const Portfolio = () => {
                 transition={{ delay: idx * 0.1 }}
               >
                 <div className="mb-6">
-                  <h2 className="text-lg font-bold text-black mb-2">{group.category.name}</h2>
+                  <h2 className="text-lg font-bold text-foreground mb-2">{group.category.name}</h2>
                   {group.category.description && (
                     <p className="text-sm text-muted-foreground mb-4">{group.category.description}</p>
                   )}
@@ -294,24 +346,24 @@ const Portfolio = () => {
                     {group.skills.map((skill, skillIdx) => (
                       <motion.div
                         key={skill.id}
-                        className="bg-white border border-border rounded-[16px] p-4 hover:shadow-md transition-shadow"
+                        className="card-surface p-5 hover:border-orange-500/30 transition-all"
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: skillIdx * 0.05 }}
                       >
                         <div className="flex items-start justify-between mb-3">
                           <div>
-                            <h3 className="font-bold text-black text-sm">{skill.name}</h3>
+                            <h3 className="font-bold text-foreground text-sm">{skill.name}</h3>
                             <p className="text-xs text-muted-foreground mt-1">
                               {skill.status.replace('_', ' ')}
                             </p>
                           </div>
                           <span className={`text-xs font-semibold px-2 py-1 rounded-full ${
                             skill.priority === 'HIGH'
-                              ? 'bg-red-50 text-red-700'
+                              ? 'bg-red-500/10 text-red-600 dark:text-red-400'
                               : skill.priority === 'MEDIUM'
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-green-50 text-green-700'
+                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                           }`}>
                             {skill.priority}
                           </span>
@@ -327,11 +379,11 @@ const Portfolio = () => {
                         <div className="mb-3">
                           <div className="flex items-center justify-between mb-1">
                             <span className="text-xs font-medium text-muted-foreground">Progress</span>
-                            <span className="text-xs font-bold text-black">{skill.progress || 0}%</span>
+                            <span className="text-xs font-bold text-foreground font-mono">{skill.progress || 0}%</span>
                           </div>
-                          <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-black transition-all duration-300"
+                              className="h-full bg-orange-600 transition-all duration-300"
                               style={{ width: `${skill.progress || 0}%` }}
                             />
                           </div>
@@ -352,6 +404,7 @@ const Portfolio = () => {
           )}
         </div>
       </div>
+      )}
     </AppShell>
   )
 }

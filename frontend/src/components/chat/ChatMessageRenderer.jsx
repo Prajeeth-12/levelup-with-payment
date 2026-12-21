@@ -156,6 +156,49 @@ export const ChatMessageRenderer = ({ content }) => {
         const elements = []
         let currentList = []
         let listType = null // 'ordered' | 'unordered'
+        let currentTable = []
+
+        const flushTable = () => {
+          if (currentTable.length >= 2) {
+            const parseRow = (row) => row.replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
+            const headers = parseRow(currentTable[0])
+            const hasSep = /^\|?[\s:-]+\|[\s|:-]*$/.test(currentTable[1])
+            const bodyRows = (hasSep ? currentTable.slice(2) : currentTable.slice(1)).map(parseRow)
+            elements.push(
+              <div key={`tbl-${elements.length}`} className="my-2 overflow-x-auto rounded-xl border border-border bg-background/60">
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr className="bg-secondary/80 border-b border-border">
+                      {headers.map((h, hi) => (
+                        <th key={hi} className="text-left font-bold px-2.5 py-1.5 text-foreground whitespace-nowrap">
+                          {renderInlineText(h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bodyRows.map((cells, ri) => (
+                      <tr key={ri} className="border-b border-border/60 last:border-b-0">
+                        {headers.map((_, ci) => (
+                          <td key={ci} className="px-2.5 py-1.5 text-foreground/90 align-top">
+                            {renderInlineText(cells[ci] || '')}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          } else if (currentTable.length === 1) {
+            elements.push(
+              <p key={`tp-${elements.length}`} className="leading-relaxed">
+                {renderInlineText(currentTable[0])}
+              </p>
+            )
+          }
+          currentTable = []
+        }
 
         const flushList = () => {
           if (currentList.length > 0) {
@@ -197,8 +240,17 @@ export const ChatMessageRenderer = ({ content }) => {
           const line = lines[i].trim()
           if (!line) {
             flushList()
+            flushTable()
             continue
           }
+
+          // Check markdown table row: "| col1 | col2 |"
+          if (line.startsWith('|') && line.includes('|', 1)) {
+            flushList()
+            currentTable.push(line)
+            continue
+          }
+          flushTable()
 
           // Check numbered list: "1. item", "2. item"
           const orderedMatch = line.match(/^(\d+)[.)]\s+(.+)$/)
@@ -251,6 +303,7 @@ export const ChatMessageRenderer = ({ content }) => {
         }
 
         flushList()
+        flushTable()
 
         return <React.Fragment key={secIdx}>{elements}</React.Fragment>
       })}

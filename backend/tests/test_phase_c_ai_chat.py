@@ -91,3 +91,33 @@ async def test_chat_stream_emits_sse_and_respects_context_toggle(chat_client):
     assert any(e.get("type") == "done" for e in events)
     assert "HiddenNote.md" not in token_text
     assert "Secret Draft" not in token_text
+
+
+def test_build_llm_messages_strips_images_when_text_only_and_serializes_tools():
+    from types import SimpleNamespace
+    from app.services.chat_agent import _build_llm_messages, _select_chat_model, _serialize_tool_msg
+
+    msgs = [{"role": "user", "content": "Review diagram", "image": "data:image/png;base64,AAA"}]
+    text_only_built = _build_llm_messages(msgs, {}, allow_images=False)
+    assert isinstance(text_only_built[1]["content"], str)
+    assert "text-only" in text_only_built[1]["content"]
+
+    multimodal_built = _build_llm_messages(msgs, {}, allow_images=True)
+    assert isinstance(multimodal_built[1]["content"], list)
+
+    assert _select_chat_model({"model": "openai/gpt-oss-120b", "vision_model": None}, msgs) == "openai/gpt-oss-120b"
+    assert _select_chat_model({"model": "openai/gpt-oss-120b", "vision_model": "vision-m"}, msgs) == "vision-m"
+
+    raw_msg = SimpleNamespace(
+        content=None,
+        tool_calls=[
+            SimpleNamespace(
+                id="call_1",
+                function=SimpleNamespace(name="create_task", arguments='{"title":"Test"}'),
+            )
+        ],
+    )
+    serialized = _serialize_tool_msg(raw_msg)
+    assert serialized["role"] == "assistant"
+    assert serialized["content"] == ""
+    assert serialized["tool_calls"][0]["function"]["name"] == "create_task"

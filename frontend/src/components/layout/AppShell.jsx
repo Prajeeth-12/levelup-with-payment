@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Layers3, ListTodo,
+  LayoutDashboard, ListTodo,
   Award, SunMoon, Compass, Sparkles, User, ChevronLeft, Menu, LogOut, Network,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
@@ -11,12 +11,11 @@ import { AIChatDrawer } from '../chat/AIChatDrawer'
 
 // ─── Navigation config ───────────────────────────────────────────────────────
 const NAV_MAIN = [
-  { to: '/dashboard', label: 'Home',      icon: LayoutDashboard },
-  { to: '/planner',   label: 'Planner',   icon: Compass },
-  { to: '/tasks',     label: 'Tasks',     icon: ListTodo },
-  { to: '/skills',    label: 'Skills',    icon: Layers3 },
-  { to: '/graph',     label: 'Graph',     icon: Network },
-  { to: '/portfolio', label: 'Portfolio', icon: Award },
+  { to: '/dashboard', label: 'Home',               icon: LayoutDashboard },
+  { to: '/planner',   label: 'Planner',            icon: Compass },
+  { to: '/tasks',     label: 'Tasks',              icon: ListTodo },
+  { to: '/graph',     label: 'Graph',              icon: Network },
+  { to: '/portfolio', label: 'Skills & Portfolio', icon: Award },
 ]
 
 const NAV_BOTTOM = [
@@ -28,7 +27,7 @@ const MOBILE_TABS = [
   { to: '/dashboard', label: 'Home',      icon: LayoutDashboard },
   { to: '/planner',   label: 'Planner',   icon: Compass },
   { to: '/tasks',     label: 'Tasks',     icon: ListTodo },
-  { to: '/skills',    label: 'Skills',    icon: Layers3 },
+  { to: '/graph',     label: 'Graph',     icon: Network },
   { to: '/portfolio', label: 'Portfolio', icon: Award },
 ]
 
@@ -148,9 +147,9 @@ export const AppShell = ({ children }) => {
       '/dashboard': 'home',
       '/planner':   'planner',
       '/tasks':     'tasks',
-      '/skills':    'skills',
+      '/skills':    'skills & portfolio',
       '/graph':     'graph',
-      '/portfolio': 'portfolio',
+      '/portfolio': 'skills & portfolio',
       '/profile':   'account',
     }
     return map[location.pathname] || location.pathname.replace('/', '') || 'home'
