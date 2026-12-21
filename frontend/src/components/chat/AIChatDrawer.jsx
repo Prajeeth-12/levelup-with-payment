@@ -9,6 +9,7 @@ import {
 import { useTasks } from '../../contexts/TaskContext'
 import { useSkills } from '../../contexts/SkillContext'
 import { useRoadmap } from '../../contexts/RoadmapContext'
+import { useGoals } from '../../contexts/GoalContext'
 import { sendChatMessage, streamChatMessage } from '../../services/aiService'
 import { v1Api } from '../../services/v1Api'
 import { getEffectiveUser } from '../../firebase'
@@ -103,7 +104,8 @@ export const AIChatDrawer = ({
   onResizingChange,
 }) => {
   const { tasks, createTask, moveToStatus, setTaskPriority, deleteTask } = useTasks()
-  const { skills, createSkill, updateSkill } = useSkills()
+  const { skills, createSkill, updateSkill, updateSkillSubskills } = useSkills()
+  const { addGoal } = useGoals()
   const { roadmap } = useRoadmap()
 
   const pageMeta = PAGE_META[pageName] || {
@@ -362,6 +364,53 @@ export const AIChatDrawer = ({
           executed.push({
             type: 'CREATE_SKILL',
             label: `Added Skill to Portfolio: "${act.data.title}"`
+          })
+        } else if (act.type === 'UPDATE_SKILL_SUBSKILLS' && act.data?.skillName) {
+          const targetSkill = skills.find(s =>
+            s.name?.toLowerCase() === act.data.skillName?.toLowerCase() ||
+            s.title?.toLowerCase() === act.data.skillName?.toLowerCase()
+          )
+          if (targetSkill) {
+            const existing = (targetSkill.subskills || []).map((item, idx) => ({
+              id: item.id || `${targetSkill.id}-${idx}`,
+              title: item.title || item,
+              done: Boolean(item.done),
+            }))
+            const completeSet = new Set((act.data.completeItems || []).map(x => String(x).trim().toLowerCase()))
+            const merged = existing.map(item =>
+              completeSet.has(item.title.trim().toLowerCase()) ? { ...item, done: true } : item
+            )
+            for (const title of (act.data.addItems || [])) {
+              const cleanTitle = String(title || '').trim()
+              if (cleanTitle && !merged.some(m => m.title.toLowerCase() === cleanTitle.toLowerCase())) {
+                merged.push({ id: `${Date.now()}-${cleanTitle}`, title: cleanTitle, done: completeSet.has(cleanTitle.toLowerCase()) })
+              }
+            }
+            await updateSkillSubskills(targetSkill.id, merged)
+            executed.push({
+              type: 'UPDATE_SKILL_SUBSKILLS',
+              label: `Updated subskills for "${targetSkill.name || targetSkill.title}"`,
+              details: `${merged.filter(s => s.done).length}/${merged.length} completed`,
+            })
+          }
+        } else if (act.type === 'CREATE_GOAL' && act.data?.title) {
+          await addGoal({
+            title: act.data.title,
+            targetRole: act.data.targetRole || act.data.title,
+            deadline: act.data.deadline || '',
+          })
+          executed.push({
+            type: 'CREATE_GOAL',
+            label: `Added Career Goal: "${act.data.title}"`,
+            details: act.data.targetRole || '',
+          })
+        } else if (act.type === 'UPSERT_VAULT_NOTE' && act.data?.filePath) {
+          await v1Api.saveVaultNote(act.data.filePath, act.data.content || '')
+          v1Api.listVaultNotes().then(n => setVaultNotes(Array.isArray(n) ? n : [])).catch(() => {})
+          executed.push({
+            type: 'UPSERT_VAULT_NOTE',
+            label: `Saved Vault Note: "${act.data.filePath}"`,
+            details: 'Synced to Cloud Vault & Graph',
           })
         }
       } catch (err) {
@@ -855,7 +904,13 @@ export const AIChatDrawer = ({
                               <span className="font-bold text-foreground truncate block">
                                 {act.type === 'CREATE_TASK' ? `➕ Task: ${act.data?.title}` :
                                  act.type === 'CREATE_SKILL' ? `🌟 Skill: ${act.data?.title}` :
+                                 act.type === 'UPDATE_SKILL_PROGRESS' ? `📈 Skill: ${act.data?.skillName} → ${act.data?.progress}%` :
+                                 act.type === 'UPDATE_SKILL_SUBSKILLS' ? `✅ Subskills: ${act.data?.skillName}` :
+                                 act.type === 'CREATE_GOAL' ? `🎯 Goal: ${act.data?.title}` :
+                                 act.type === 'UPSERT_VAULT_NOTE' ? `📝 Vault Note: ${act.data?.filePath}` :
                                  act.type === 'UPDATE_TASK_STATUS' ? `🔄 Move: ${act.data?.taskTitle} → ${act.data?.status}` :
+                                 act.type === 'UPDATE_TASK_PRIORITY' ? `⚡ Priority: ${act.data?.taskTitle} → ${act.data?.priority}` :
+                                 act.type === 'DELETE_TASK' ? `🗑️ Delete Task: ${act.data?.taskTitle}` :
                                  act.data?.title || 'Proposed Change'}
                               </span>
                               {act.data?.priority && (

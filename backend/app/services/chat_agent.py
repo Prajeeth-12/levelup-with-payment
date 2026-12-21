@@ -110,7 +110,70 @@ AGENT_TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "update_skill_subskills",
+            "description": "Add subskills or mark subskills completed under an existing skill",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "skill_name": {"type": "string", "description": "Name of an existing tracked skill"},
+                    "add_items": {"type": "array", "items": {"type": "string"}, "description": "New subskill titles to add"},
+                    "complete_items": {"type": "array", "items": {"type": "string"}, "description": "Existing subskill titles to mark completed"},
+                },
+                "required": ["skill_name"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_goal",
+            "description": "Create a career or learning goal for the learner",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Goal title, e.g. Backend Python Engineer"},
+                    "target_role": {"type": "string", "description": "Target role name"},
+                    "deadline": {"type": "string", "description": "Optional YYYY-MM-DD target date"},
+                },
+                "required": ["title"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_or_update_vault_note",
+            "description": "Create or update a Markdown note in the user's Cloud Vault",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "Vault path ending in .md, e.g. Algo/BinarySearch.md"},
+                    "content": {"type": "string", "description": "Full Markdown note content"},
+                },
+                "required": ["file_path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_vault_note",
+            "description": "Read the full Markdown content of a Cloud Vault note by path or title (read-only)",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path_or_title": {"type": "string", "description": "Exact file_path (e.g. Algo/DP.md) or note title"},
+                },
+                "required": ["file_path_or_title"],
+            },
+        },
+    },
 ]
+
+READ_ONLY_TOOLS = {"read_vault_note"}
 
 # Maps tool call names to the action format the frontend already understands
 def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -164,7 +227,98 @@ def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "progress": args.get("progress", 0),
             },
         }
+    if name == "update_skill_subskills":
+        return {
+            "type": "UPDATE_SKILL_SUBSKILLS",
+            "data": {
+                "skillName": args.get("skill_name", ""),
+                "addItems": args.get("add_items") or [],
+                "completeItems": args.get("complete_items") or [],
+            },
+        }
+    if name == "create_goal":
+        return {
+            "type": "CREATE_GOAL",
+            "data": {
+                "title": args.get("title", ""),
+                "targetRole": args.get("target_role") or args.get("title", ""),
+                "deadline": args.get("deadline") or "",
+            },
+        }
+    if name == "create_or_update_vault_note":
+        raw_path = (args.get("file_path") or "Notes/Untitled.md").strip().lstrip("/")
+        if not raw_path.lower().endswith(".md"):
+            raw_path += ".md"
+        return {
+            "type": "UPSERT_VAULT_NOTE",
+            "data": {
+                "filePath": raw_path,
+                "content": args.get("content", ""),
+            },
+        }
     return {"type": name.upper(), "data": args}
+
+
+def _execute_read_tool(
+    name: str,
+    args: Dict[str, Any],
+    uow: Any = None,
+    store: Any = None,
+    user_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Execute read-only context inspection tools cleanly inside the agent loop."""
+    if name != "read_vault_note":
+        return {"error": f"Unknown read tool: {name}"}
+    if not uow or not user_id:
+        return {"error": "Cloud Vault lookup unavailable in offline mode"}
+    query = (args.get("file_path_or_title") or "").strip()
+    if not query:
+        return {"error": "Missing file_path_or_title"}
+    try:
+        note = uow.vault.get_by_path(user_id, query.lstrip("/"))
+        if not note:
+            matches = uow.vault.search(user_id, query, limit=1)
+            note = matches[0] if matches else None
+        if not note:
+            return {"error": f"No note found matching '{query}'"}
+        raw = store.get_object(note.s3_key) if store else None
+        content = raw.decode("utf-8") if raw is not None else (note.content_excerpt or "")
+        return {
+            "id": note.id,
+            "title": note.title,
+            "file_path": note.file_path,
+            "content": content[:5000],
+        }
+    except Exception as exc:
+        return {"error": f"Failed to read note: {exc}"}
+
+
+def _dispatch_tool_calls(
+    tool_calls: List[Any],
+    llm_messages: List[Dict[str, Any]],
+    collected_actions: List[Dict[str, Any]],
+    uow: Any = None,
+    store: Any = None,
+    user_id: Optional[str] = None,
+) -> None:
+    """Append read tool outputs or queue HITL workspace mutations onto the conversation trace."""
+    for tc in tool_calls:
+        args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
+        if tc.function.name in READ_ONLY_TOOLS:
+            read_res = _execute_read_tool(tc.function.name, args, uow=uow, store=store, user_id=user_id)
+            llm_messages.append({
+                "role": "tool",
+                "tool_call_id": tc.id,
+                "content": json.dumps(read_res),
+            })
+        else:
+            action = _tool_call_to_action(tc.function.name, args)
+            collected_actions.append(action)
+            llm_messages.append({
+                "role": "tool",
+                "tool_call_id": tc.id,
+                "content": json.dumps({"status": "staged_for_user_approval", "action": action["type"], "details": action["data"]}),
+            })
 
 def _fetch_github_repo_summary(url: str) -> Optional[str]:
     """Extract owner/repo and fetch public repository metadata."""
@@ -338,6 +492,9 @@ def _select_chat_model(client_info: Dict[str, Any], messages: List[Dict[str, Any
 async def process_chat_message(
     messages: List[Dict[str, Any]],
     context: Optional[Dict[str, Any]] = None,
+    uow: Any = None,
+    store: Any = None,
+    user_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     context = context or {}
     last_user_query = ""
@@ -399,15 +556,7 @@ async def process_chat_message(
             # If the model made tool calls, collect them and feed results back
             if hasattr(msg, "tool_calls") and msg.tool_calls:
                 llm_messages.append(_serialize_tool_msg(msg))
-                for tc in msg.tool_calls:
-                    args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
-                    action = _tool_call_to_action(tc.function.name, args)
-                    collected_actions.append(action)
-                    llm_messages.append({
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": json.dumps({"status": "staged_for_user_approval", "action": action["type"], "details": action["data"]}),
-                    })
+                _dispatch_tool_calls(msg.tool_calls, llm_messages, collected_actions, uow=uow, store=store, user_id=user_id)
                 continue
 
             # Text response — we're done
@@ -543,6 +692,9 @@ You MUST reply with a valid JSON object matching this schema:
 async def stream_chat_response(
     messages: List[Dict[str, Any]],
     context: Optional[Dict[str, Any]] = None,
+    uow: Any = None,
+    store: Any = None,
+    user_id: Optional[str] = None,
 ):
     """Async generator yielding SSE events for streaming chat responses."""
     context = context or {}
@@ -607,15 +759,7 @@ async def stream_chat_response(
 
             if hasattr(msg, "tool_calls") and msg.tool_calls:
                 llm_messages.append(_serialize_tool_msg(msg))
-                for tc in msg.tool_calls:
-                    args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
-                    action = _tool_call_to_action(tc.function.name, args)
-                    collected_actions.append(action)
-                    llm_messages.append({
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": json.dumps({"status": "staged_for_user_approval", "action": action["type"], "details": action["data"]}),
-                    })
+                _dispatch_tool_calls(msg.tool_calls, llm_messages, collected_actions, uow=uow, store=store, user_id=user_id)
                 continue
 
             safe_actions = sanitize_agent_actions(last_user_query, collected_actions)

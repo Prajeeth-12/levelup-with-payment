@@ -567,10 +567,32 @@ const normalizeGoalDoc = (d) => ({
   notes: d.notes || '',
 })
 
+const getLocalGoalsKey = (uid) => `levelup_goals_${uid || 'guest'}`
+
+const readLocalGoals = (uid) => {
+  try {
+    const raw = localStorage.getItem(getLocalGoalsKey(uid))
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+const writeLocalGoals = (uid, items) => {
+  try { localStorage.setItem(getLocalGoalsKey(uid), JSON.stringify(items)) } catch {}
+}
+
 export const listGoals = async (userId) => {
   const uid = ensureUserId(userId)
-  const snapshot = await getDocs(getUserCollection(uid, 'goals'))
-  return mapDocs(snapshot).map(normalizeGoalDoc)
+  if (isAuthBypassed || !auth.currentUser) {
+    return readLocalGoals(uid).map(normalizeGoalDoc)
+  }
+  try {
+    const snapshot = await getDocs(getUserCollection(uid, 'goals'))
+    return mapDocs(snapshot).map(normalizeGoalDoc)
+  } catch {
+    return readLocalGoals(uid).map(normalizeGoalDoc)
+  }
 }
 
 export const createGoal = async (goal, userId) => {
@@ -584,6 +606,11 @@ export const createGoal = async (goal, userId) => {
     milestones: Array.isArray(goal.milestones) ? goal.milestones : [],
     userId: uid,
   })
+  if (isAuthBypassed || !auth.currentUser) {
+    const localItem = normalizeGoalDoc({ id: `goal_${Date.now()}`, ...payload })
+    writeLocalGoals(uid, [...readLocalGoals(uid), localItem])
+    return localItem
+  }
   const ref = await addDoc(getUserCollection(uid, 'goals'), payload)
   return normalizeGoalDoc({ id: ref.id, ...payload })
 }
@@ -599,12 +626,21 @@ export const updateGoal = async (goalId, goal, userId) => {
     milestones: Array.isArray(goal.milestones) ? goal.milestones : [],
     updatedAt: nowIso(),
   }
+  if (isAuthBypassed || !auth.currentUser) {
+    const next = readLocalGoals(uid).map(g => g.id === goalId ? normalizeGoalDoc({ ...g, ...payload, id: goalId }) : g)
+    writeLocalGoals(uid, next)
+    return normalizeGoalDoc({ id: goalId, ...payload })
+  }
   await updateDoc(doc(db, 'users', uid, 'goals', goalId), payload)
   return normalizeGoalDoc({ id: goalId, ...payload })
 }
 
 export const deleteGoal = async (goalId, userId) => {
   const uid = ensureUserId(userId)
+  if (isAuthBypassed || !auth.currentUser) {
+    writeLocalGoals(uid, readLocalGoals(uid).filter(g => g.id !== goalId))
+    return true
+  }
   await deleteDoc(doc(db, 'users', uid, 'goals', goalId))
   return true
 }

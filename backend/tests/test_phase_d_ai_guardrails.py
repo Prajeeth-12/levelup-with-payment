@@ -78,3 +78,64 @@ async def test_stream_guardrail_rejects_injection_early():
     assert any(e.get("type") == "token" for e in events)
     done = next(e for e in events if e.get("type") == "done")
     assert done["actions"] == []
+
+
+def test_agent_tools_catalog_and_new_action_mappings():
+    from app.services.chat_agent import AGENT_TOOLS, _tool_call_to_action
+    from app.services.ai_guardrails import sanitize_agent_actions
+
+    names = {t["function"]["name"] for t in AGENT_TOOLS}
+    assert names == {
+        "create_task",
+        "update_task_status",
+        "update_task_priority",
+        "delete_task",
+        "create_skill",
+        "update_skill_progress",
+        "update_skill_subskills",
+        "create_goal",
+        "create_or_update_vault_note",
+        "read_vault_note",
+    }
+
+    note_act = _tool_call_to_action("create_or_update_vault_note", {"file_path": "Algo/TwoPointers", "content": "# Two Pointers\nO(n)"})
+    assert note_act["type"] == "UPSERT_VAULT_NOTE"
+    assert note_act["data"]["filePath"] == "Algo/TwoPointers.md"
+
+    goal_act = _tool_call_to_action("create_goal", {"title": "Backend Engineer", "deadline": "2027-06-01"})
+    assert goal_act["type"] == "CREATE_GOAL"
+    assert goal_act["data"]["targetRole"] == "Backend Engineer"
+
+    sub_act = _tool_call_to_action("update_skill_subskills", {"skill_name": "FastAPI", "add_items": ["WebSockets"], "complete_items": ["Pydantic"]})
+    assert sub_act["type"] == "UPDATE_SKILL_SUBSKILLS"
+    assert sub_act["data"]["addItems"] == ["WebSockets"]
+
+    safe = sanitize_agent_actions("Save this summary as a note in Algo/TwoPointers.md", [note_act])
+    assert len(safe) == 1
+
+
+@pytest.mark.asyncio
+async def test_read_vault_note_tool_fetches_full_markdown(tmp_path):
+    from app.adapters.storage.blob_store import MemoryBlobStore
+    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db
+    from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
+    from app.services.chat_agent import _execute_read_tool
+
+    engine, sf = create_engine_and_sessionmaker(f"sqlite:///{tmp_path}/test_read_tool.db")
+    await init_db(engine)
+    store = MemoryBlobStore()
+    full_md = "# Graph Traversal\n" + ("BFS uses a queue for shortest path in unweighted graphs. " * 20)
+
+    async with UnitOfWork(sf) as uow:
+        await SyncVaultUseCase(uow, store).execute("u1", [SyncFileInput("DSA/Graphs.md", full_md)])
+        await uow.commit()
+
+        res = _execute_read_tool("read_vault_note", {"file_path_or_title": "DSA/Graphs.md"}, uow=uow, store=store, user_id="u1")
+        assert res["file_path"] == "DSA/Graphs.md"
+        assert "BFS uses a queue" in res["content"]
+        assert len(res["content"]) > 400
+
+        missing = _execute_read_tool("read_vault_note", {"file_path_or_title": "NoSuch.md"}, uow=uow, store=store, user_id="u1")
+        assert "error" in missing
+
+    engine.dispose()

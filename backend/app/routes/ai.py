@@ -5,6 +5,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from typing import Any, Dict, List, Optional
 
+from app.adapters.storage.blob_store import BlobStore, get_blob_store
 from app.core.database import UnitOfWork, get_uow
 
 from app.services.ai_service import (
@@ -199,9 +200,10 @@ async def route_chat(
     body: ChatRequest,
     user_id: Optional[str] = Depends(get_optional_firebase_token),
     uow: UnitOfWork = Depends(get_uow),
+    store: BlobStore = Depends(get_blob_store),
 ):
     enriched = _enrich_chat_context(uow, user_id, body.messages, body.context)
-    result = await process_chat_message(body.messages, enriched)
+    result = await process_chat_message(body.messages, enriched, uow=uow, store=store, user_id=user_id)
     return {**result, 'userId': user_id or 'guest_user'}
 
 
@@ -212,10 +214,11 @@ async def route_chat_stream(
     body: ChatRequest,
     user_id: Optional[str] = Depends(get_optional_firebase_token),
     uow: UnitOfWork = Depends(get_uow),
+    store: BlobStore = Depends(get_blob_store),
 ):
     enriched = _enrich_chat_context(uow, user_id, body.messages, body.context)
     return StreamingResponse(
-        stream_chat_response(body.messages, enriched),
+        stream_chat_response(body.messages, enriched, uow=uow, store=store, user_id=user_id),
         media_type='text/event-stream',
         headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'},
     )
