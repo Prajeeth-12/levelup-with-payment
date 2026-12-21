@@ -321,10 +321,8 @@ export const Tasks = () => {
     assignSkill
   } = useTasks()
 
-  const [viewMode, setViewMode] = useState('board') // 'board' | 'list'
   const [searchQuery, setSearchQuery] = useState('')
   const [priorityFilter, setPriorityFilter] = useState('ALL') // ALL | HIGH | MEDIUM | LOW
-  const [typeFilter, setTypeFilter] = useState('ALL') // ALL | SKILL | STANDALONE
 
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState(null)
@@ -430,13 +428,9 @@ export const Tasks = () => {
         if ((t.priority || 'MEDIUM').toUpperCase() !== priorityFilter) return false
       }
 
-      // Type filter (Skill-linked vs Standalone)
-      if (typeFilter === 'SKILL' && !t.skillId) return false
-      if (typeFilter === 'STANDALONE' && t.skillId) return false
-
       return true
     })
-  }, [tasks, searchQuery, priorityFilter, typeFilter, getSkillById])
+  }, [tasks, searchQuery, priorityFilter, getSkillById])
 
   return (
     <AppShell>
@@ -509,173 +503,60 @@ export const Tasks = () => {
           </div>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="bg-card border border-border rounded-3xl p-4 shadow-2xs space-y-3">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1 w-full">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="task-search-input"
-                name="taskSearch"
-                aria-label="Search tasks"
-                type="text"
-                placeholder="Search tasks by title, notes, or linked skill..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-9 py-2 text-xs font-medium bg-gray-50 dark:bg-zinc-800/80 border border-gray-200 dark:border-zinc-700 rounded-xl text-gray-900 dark:text-foreground focus:outline-none focus:ring-1 focus:ring-violet-500"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  aria-label="Clear search"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* View Mode Toggle: Board vs List */}
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-zinc-800 border border-gray-200 dark:border-zinc-700 shrink-0">
+        {/* Compact Single-Row Search & Priority Bar */}
+        <div className="flex flex-wrap items-center gap-3 bg-card border border-border rounded-2xl px-3.5 py-2.5 shadow-2xs">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              id="task-search-input"
+              name="taskSearch"
+              aria-label="Search tasks"
+              type="text"
+              placeholder="Search tasks..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-8 py-1.5 text-xs font-medium bg-secondary/40 border border-border rounded-xl text-foreground focus:outline-none focus:ring-1 focus:ring-orange-500"
+            />
+            {searchQuery && (
               <button
-                onClick={() => setViewMode('board')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  viewMode === 'board'
-                    ? 'bg-white dark:bg-card text-gray-900 dark:text-white shadow-sm'
-                    : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-                }`}
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span>3-Column Board</span>
+                <X className="w-3.5 h-3.5" />
               </button>
-
-              <button
-                onClick={() => setViewMode('list')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  viewMode === 'list'
-                    ? 'bg-white dark:bg-card text-gray-900 dark:text-white shadow-sm'
-                    : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-                <span>List View</span>
-              </button>
-            </div>
+            )}
           </div>
 
-          {/* Quick Filters: Priority + Task Types */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-gray-100 dark:border-border/60 text-xs">
-            {/* Priority Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mr-1">
-                Priority:
-              </span>
-              {[
-                { key: 'ALL', label: 'All' },
-                { key: 'HIGH', label: '🔴 High' },
-                { key: 'MEDIUM', label: '🟡 Medium' },
-                { key: 'LOW', label: '🔵 Low' },
-              ].map((p) => (
-                <button
-                  key={p.key}
-                  onClick={() => setPriorityFilter(p.key)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
-                    priorityFilter === p.key
-                      ? 'bg-gray-900 text-white dark:bg-white dark:text-gray-900 border-transparent shadow-xs'
-                      : 'bg-gray-50 dark:bg-zinc-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-zinc-700 hover:bg-gray-100'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Type Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mr-1">
-                Type:
-              </span>
-              {[
-                { key: 'ALL', label: 'All Tasks' },
-                { key: 'STANDALONE', label: 'Standalone' },
-                { key: 'SKILL', label: '🏷️ Skill-Linked' },
-              ].map((t) => (
-                <button
-                  key={t.key}
-                  onClick={() => setTypeFilter(t.key)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
-                    typeFilter === t.key
-                      ? 'bg-violet-600 text-white dark:bg-violet-500 dark:text-white border-transparent shadow-xs'
-                      : 'bg-gray-50 dark:bg-zinc-800 text-gray-600 dark:text-gray-400 border-gray-200 dark:border-zinc-700 hover:bg-gray-100'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <select
+            aria-label="Filter by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-secondary/60 border border-border text-foreground outline-none focus:border-orange-500/50 cursor-pointer"
+          >
+            <option value="ALL">All Priorities</option>
+            <option value="HIGH">High Priority</option>
+            <option value="MEDIUM">Medium Priority</option>
+            <option value="LOW">Low Priority</option>
+          </select>
         </div>
 
-        {/* ── Main Board or List View ────────────────────────────────────────── */}
-        {viewMode === 'board' ? (
-          <TaskColumnBoard
-            tasks={filteredTasks}
-            skills={skills}
-            searchQuery={searchQuery}
-            onClearSearch={() => setSearchQuery('')}
-            getSkillById={getSkillById}
-            onToggleTask={handleToggleTask}
-            onEditTask={handleEdit}
-            onDeleteTask={deleteTask}
-            onMoveStatus={moveToStatus}
-            onSetPriority={setTaskPriority}
-            onAssignSkill={assignSkill}
-            onOpenFolder={handleOpenFolder}
-            onOpenNewTaskModal={handleOpenNewTask}
-          />
-        ) : (
-          /* List View */
-          <div className="space-y-4">
-            {['NOT_STARTED', 'IN_PROGRESS', 'COMPLETED'].map((stKey) => {
-              const list = filteredTasks.filter((t) => (t.status || 'NOT_STARTED') === stKey)
-              if (list.length === 0) return null
-              const stCfg = STATUS_CONFIG[stKey] || STATUS_CONFIG.NOT_STARTED
-
-              return (
-                <div key={stKey} className="bg-white dark:bg-card rounded-2xl border border-gray-200 dark:border-border p-4 shadow-sm space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-gray-100 dark:border-border/60">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${stCfg.cls}`}>
-                        {stCfg.label}
-                      </span>
-                      <span className="text-xs text-gray-400 font-semibold">({list.length})</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {list.map((task) => (
-                      <TaskCard
-                        key={task.id}
-                        task={task}
-                        skillName={getSkillById && task.skillId ? getSkillById(task.skillId)?.name : null}
-                        skills={skills}
-                        onToggle={handleToggleTask}
-                        onEdit={handleEdit}
-                        onDelete={deleteTask}
-                        onMoveStatus={moveToStatus}
-                        onSetPriority={setTaskPriority}
-                        onAssignSkill={assignSkill}
-                        onOpenFolder={handleOpenFolder}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
+        <TaskColumnBoard
+          tasks={filteredTasks}
+          skills={skills}
+          searchQuery={searchQuery}
+          onClearSearch={() => setSearchQuery('')}
+          getSkillById={getSkillById}
+          onToggleTask={handleToggleTask}
+          onEditTask={handleEdit}
+          onDeleteTask={deleteTask}
+          onMoveStatus={moveToStatus}
+          onSetPriority={setTaskPriority}
+          onAssignSkill={assignSkill}
+          onOpenFolder={handleOpenFolder}
+          onOpenNewTaskModal={handleOpenNewTask}
+        />
 
         {/* Slide-Over Modal */}
         <AnimatePresence>

@@ -475,30 +475,23 @@ export const deleteGoal = async (goalId) => {
 
 export const loadChatHistory = async (userId) => {
   const uid = ensureUserId(userId)
-  if (isAuthBypassed || !auth.currentUser) {
-    try {
-      const raw = localStorage.getItem(`levelup_chat_history_${uid}`)
-      return raw ? JSON.parse(raw) : []
-    } catch {
-      return []
-    }
+  try {
+    const res = await v1Api.getChatHistory()
+    if (Array.isArray(res?.messages)) return res.messages
+  } catch {
+    // Fallback quietly to localStorage when offline
   }
   try {
-    const ref = doc(db, 'users', uid, 'chat_history', 'messages')
-    const snap = await getDoc(ref)
-    if (snap.exists()) {
-      const data = snap.data()
-      return Array.isArray(data.messages) ? data.messages : []
-    }
+    const raw = localStorage.getItem(`levelup_chat_history_${uid}`)
+    return raw ? JSON.parse(raw) : []
   } catch {
-    // Fallback quietly when offline or unauthenticated
+    return []
   }
-  return []
 }
 
 export const saveChatHistory = async (messages, userId) => {
   const uid = ensureUserId(userId)
-  const trimmed = (messages || []).slice(-50).map(m => ({
+  const trimmed = (messages || []).slice(-50).map((m) => ({
     id: m.id,
     role: m.role,
     content: m.content || '',
@@ -506,17 +499,11 @@ export const saveChatHistory = async (messages, userId) => {
     pendingActions: [],
     actionsExecuted: m.actionsExecuted || [],
   }))
-  if (isAuthBypassed || !auth.currentUser) {
-    try {
-      localStorage.setItem(`levelup_chat_history_${uid}`, JSON.stringify(trimmed))
-      return true
-    } catch {
-      return false
-    }
-  }
   try {
-    const ref = doc(db, 'users', uid, 'chat_history', 'messages')
-    await setDoc(ref, { messages: trimmed, updatedAt: nowIso() })
+    localStorage.setItem(`levelup_chat_history_${uid}`, JSON.stringify(trimmed))
+  } catch {}
+  try {
+    await v1Api.saveChatHistory(trimmed)
     return true
   } catch {
     return false
