@@ -119,6 +119,14 @@ function App() {
           element={<Navigate to="/planner?tab=path" replace />}
         />
         <Route
+          path="/recommend"
+          element={<Navigate to="/planner?tab=path" replace />}
+        />
+        <Route
+          path="/recommender"
+          element={<Navigate to="/planner?tab=path" replace />}
+        />
+        <Route
           path="/pricing"
           element={<Navigate to="/dashboard" replace />}
         />
@@ -129,6 +137,10 @@ function App() {
         <Route
           path="/"
           element={<Navigate to={user ? "/dashboard" : "/login"} />}
+        />
+        <Route
+          path="*"
+          element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
         />
       </Routes>
     </Suspense>
