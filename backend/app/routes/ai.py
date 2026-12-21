@@ -5,6 +5,8 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from typing import Any, Dict, List, Optional
 
+from app.core.database import UnitOfWork, get_uow
+
 from app.services.ai_service import (
     generate_subskills,
     path_optimize,
@@ -120,18 +122,68 @@ async def route_weekly_report(body: WeeklyReportRequest, user_id: Optional[str] 
     return {**result, 'userId': user_id or 'guest_user'}
 
 
+def _enrich_chat_context(
+    uow: UnitOfWork,
+    user_id: Optional[str],
+    messages: List[Dict[str, Any]],
+    raw_context: Optional[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Ground chat context with relevant Cloud Vault notes when page context is shared."""
+    ctx = dict(raw_context or {})
+    if ctx.get('includePageContext', True) is False:
+        ctx.pop('vaultNotes', None)
+        ctx.pop('currentPage', None)
+        return ctx
+
+    if user_id and not ctx.get('vaultNotes'):
+        last_query = ''
+        for msg in reversed(messages):
+            if msg.get('role') == 'user' and isinstance(msg.get('content'), str):
+                last_query = msg['content'].strip()
+                break
+        try:
+            notes = uow.vault.search(user_id, last_query, limit=4) if last_query else []
+            if not notes:
+                notes = uow.vault.list_by_user(user_id)[:3]
+            if notes:
+                ctx['vaultNotes'] = [
+                    {
+                        'id': n.id,
+                        'title': n.title,
+                        'file_path': n.file_path,
+                        'excerpt': (n.content_excerpt or '')[:320],
+                    }
+                    for n in notes
+                ]
+        except Exception:
+            pass
+    return ctx
+
+
 @router.post('/chat')
 @limiter.limit("20/minute")
-async def route_chat(request: Request, body: ChatRequest, user_id: Optional[str] = Depends(get_optional_firebase_token)):
-    result = await process_chat_message(body.messages, body.context)
+async def route_chat(
+    request: Request,
+    body: ChatRequest,
+    user_id: Optional[str] = Depends(get_optional_firebase_token),
+    uow: UnitOfWork = Depends(get_uow),
+):
+    enriched = _enrich_chat_context(uow, user_id, body.messages, body.context)
+    result = await process_chat_message(body.messages, enriched)
     return {**result, 'userId': user_id or 'guest_user'}
 
 
 @router.post('/chat/stream')
 @limiter.limit("20/minute")
-async def route_chat_stream(request: Request, body: ChatRequest, user_id: Optional[str] = Depends(get_optional_firebase_token)):
+async def route_chat_stream(
+    request: Request,
+    body: ChatRequest,
+    user_id: Optional[str] = Depends(get_optional_firebase_token),
+    uow: UnitOfWork = Depends(get_uow),
+):
+    enriched = _enrich_chat_context(uow, user_id, body.messages, body.context)
     return StreamingResponse(
-        stream_chat_response(body.messages, body.context),
+        stream_chat_response(body.messages, enriched),
         media_type='text/event-stream',
         headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'},
     )

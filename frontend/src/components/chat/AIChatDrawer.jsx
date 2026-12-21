@@ -1,45 +1,118 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
-  Sparkles, Send, X, RotateCcw, Bot, User, ArrowRight,
-  CheckCircle2, ListTodo, Layers3, Flame, Clock, AlertCircle,
-  HelpCircle, ChevronRight, Zap, RefreshCw, Compass, Mic, MicOff,
-  Volume2, VolumeX, Image as ImageIcon, Check, Paperclip, ShieldCheck, Play, Square
+  Sparkles, Send, X, RotateCcw, Bot, User,
+  CheckCircle2, ChevronRight, RefreshCw, Mic,
+  Volume2, VolumeX, Check, Paperclip, ShieldCheck, Globe, EyeOff,
+  PanelLeft, PanelRight, Maximize2, Minimize2
 } from 'lucide-react'
 import { useTasks } from '../../contexts/TaskContext'
 import { useSkills } from '../../contexts/SkillContext'
 import { useRoadmap } from '../../contexts/RoadmapContext'
 import { sendChatMessage, streamChatMessage } from '../../services/aiService'
 import { loadChatHistory, saveChatHistory } from '../../services/api'
-import { auth } from '../../firebase'
+import { v1Api } from '../../services/v1Api'
+import { auth, getEffectiveUser } from '../../firebase'
 import { ChatMessageRenderer } from './ChatMessageRenderer'
 
-const STARTER_PROMPTS = [
-  { label: '🚀 What should I learn next?', prompt: 'Based on my active skills and roadmaps, what should I learn next to level up my career?' },
-  { label: "📋 Plan today's high-priority tasks", prompt: 'Look at my current tasks and suggest the top 2 tasks I should focus on today, and help me create them.' },
-  { label: '🔍 Inspect GitHub Repo', prompt: 'Here is my GitHub repository: https://github.com/facebook/react. Please analyze the architecture and suggest 3 skill tasks.' },
-  { label: '🎙️ Mock Interview Question', prompt: 'Give me 1 challenging technical interview question based on my top tracked skills, and critique my answer.' },
-]
+const PAGE_META = {
+  home: {
+    label: 'Dashboard',
+    prompts: [
+      { label: '✨ Summarize this page', prompt: 'Summarize what I am looking at across my active tasks, skills, and notes.' },
+      { label: '📋 Plan today\'s priorities', prompt: 'Look at my current tasks and suggest the top 2 tasks I should focus on today.' },
+      { label: '🔍 Inspect GitHub Repo', prompt: 'Analyze https://github.com/facebook/react and suggest 3 concrete study tasks.' },
+      { label: '🎙️ Mock Interview', prompt: 'Give me 1 challenging technical interview question based on my top tracked skills.' },
+    ],
+  },
+  graph: {
+    label: 'Graph & Vault',
+    prompts: [
+      { label: '🧠 Summarize my vault notes', prompt: 'Summarize my Cloud Vault notes and highlight key ideas.' },
+      { label: '📝 Extract study tasks', prompt: 'Review my notes and create 2 concrete study tasks from any open topics.' },
+      { label: '🎯 Quiz me on notes', prompt: 'Give me a short conceptual quiz based on my Cloud Vault notes.' },
+      { label: '🔗 Connect concepts', prompt: 'How do my skills and vault notes connect right now? What is missing?' },
+    ],
+  },
+  tasks: {
+    label: 'Tasks Board',
+    prompts: [
+      { label: '⚡ Prioritize today', prompt: 'Prioritize my open tasks for today and suggest what to move to In Progress.' },
+      { label: '➕ Add task for tomorrow', prompt: 'Add a high-priority task for tomorrow to review system design fundamentals.' },
+      { label: '🧩 Break down work', prompt: 'Break down my In Progress tasks into smaller actionable steps.' },
+      { label: '✨ Summarize board', prompt: 'Summarize my current task board and highlight overdue or high-priority work.' },
+    ],
+  },
+  planner: {
+    label: 'Roadmap Planner',
+    prompts: [
+      { label: '🧭 Review active roadmap', prompt: 'Review my active roadmap and summarize what I should focus on next.' },
+      { label: '➕ Add milestone task', prompt: 'Create a task for the next milestone in my active roadmap.' },
+      { label: '⏱️ Weekly study plan', prompt: 'Suggest how to pace my active roadmap across this week.' },
+      { label: '✨ Summarize this page', prompt: 'Summarize my roadmap progress and linked skills.' },
+    ],
+  },
+  skills: {
+    label: 'Skills Tracker',
+    prompts: [
+      { label: '📊 Audit skill gaps', prompt: 'Audit my tracked skills and point out what I should level up next.' },
+      { label: '🎙️ Mock interview', prompt: 'Ask me an interview question on my highest-priority skill.' },
+      { label: '➕ Add practice task', prompt: 'Create a practice task to boost my lowest-progress skill.' },
+      { label: '✨ Summarize skills', prompt: 'Summarize my current skills progress and strengths.' },
+    ],
+  },
+  portfolio: {
+    label: 'Portfolio',
+    prompts: [
+      { label: '🏆 Highlight strengths', prompt: 'Summarize my portfolio readiness based on my completed tasks and skills.' },
+      { label: '💡 Project idea', prompt: 'Suggest a portfolio project combining my top skills and vault notes.' },
+      { label: '🔍 Inspect GitHub Repo', prompt: 'Analyze https://github.com/facebook/react and give feedback for portfolio quality.' },
+      { label: '✨ Summarize this page', prompt: 'Summarize this page and suggest how to strengthen my public profile.' },
+    ],
+  },
+}
 
-export const AIChatDrawer = ({ isOpen, onClose }) => {
+const getInitialWelcome = (pageLabel) => ([
+  {
+    id: 'welcome',
+    role: 'assistant',
+    content: `👋 Hi! I'm your **LevelUP Gemini Side Panel**.\n\nI'm docked alongside **${pageLabel}** so you can browse notes, edit tasks, or switch tabs while we chat.\n\nAsk me to summarize the current view, search your Cloud Vault notes, analyze diagrams, or stage tasks with your approval.`,
+    suggestedFollowUps: [
+      'Summarize this page',
+      'What should I focus on next?',
+      'Add a task: Review notes tomorrow'
+    ],
+    pendingActions: [],
+    actionsExecuted: []
+  }
+])
+
+const getLocalChatKey = (uid) => `levelup_chat_history_${uid || 'guest'}`
+
+export const AIChatDrawer = ({
+  isOpen,
+  onClose,
+  currentRoute = '/dashboard',
+  pageName = 'home',
+  panelWidth = 400,
+  onPanelWidthChange,
+  dockSide = 'right',
+  onDockSideChange,
+  sidebarOffset = 'var(--sidebar-w)',
+  isDesktop = true,
+  isResizing = false,
+  onResizingChange,
+}) => {
   const { tasks, createTask, moveToStatus, setTaskPriority, deleteTask } = useTasks()
   const { skills, createSkill, updateSkill } = useSkills()
-  const { roadmap, activeRoadmapId } = useRoadmap()
+  const { roadmap } = useRoadmap()
 
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: '👋 Hi! I am your **LevelUP AI Career & Study Assistant** with agentic tool calling.\n\nI can help you:\n- **Voice-first tutoring & interview practice**\n- **Inspect architecture diagrams & GitHub repos**\n- **Create, update & organize your tasks & skills** autonomously (with your approval)\n\nWhat would you like to level up today?',
-      suggestedFollowUps: [
-        'What should I learn next?',
-        'Add a task: Review React hooks tomorrow',
-        'Inspect an architecture diagram'
-      ],
-      pendingActions: [],
-      actionsExecuted: []
-    }
-  ])
+  const pageMeta = PAGE_META[pageName] || {
+    label: pageName ? pageName.charAt(0).toUpperCase() + pageName.slice(1) : 'Workspace',
+    prompts: PAGE_META.home.prompts,
+  }
+
+  const [messages, setMessages] = useState(() => getInitialWelcome(pageMeta.label))
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
@@ -48,6 +121,8 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
   const [imageAttachment, setImageAttachment] = useState(null)
   const [dragOver, setDragOver] = useState(false)
   const [historyLoaded, setHistoryLoaded] = useState(false)
+  const [includePageContext, setIncludePageContext] = useState(true)
+  const [vaultNotes, setVaultNotes] = useState([])
 
   const messagesEndRef = useRef(null)
   const inputRef = useRef(null)
@@ -68,23 +143,56 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
     }
   }, [isOpen, messages])
 
-  // Load chat history from Firestore on first open
+  // Load chat history (localStorage + Firestore when Firebase signed in)
   useEffect(() => {
     if (!isOpen || historyLoaded) return
-    const uid = auth.currentUser?.uid
+    const uid = getEffectiveUser()?.uid
     if (!uid) { setHistoryLoaded(true); return }
-    loadChatHistory(uid).then(saved => {
-      if (saved && saved.length > 0) setMessages(saved)
+
+    try {
+      const localRaw = localStorage.getItem(getLocalChatKey(uid))
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw)
+        if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed)
+      }
+    } catch {}
+
+    if (auth.currentUser?.uid) {
+      loadChatHistory(auth.currentUser.uid).then(saved => {
+        if (saved && saved.length > 0) setMessages(saved)
+        setHistoryLoaded(true)
+      }).catch(() => setHistoryLoaded(true))
+    } else {
       setHistoryLoaded(true)
-    }).catch(() => setHistoryLoaded(true))
+    }
   }, [isOpen, historyLoaded])
 
-  // Save chat history to Firestore when messages change (debounced)
+  // Fetch Cloud Vault summaries whenever the side panel opens or route changes
+  useEffect(() => {
+    if (!isOpen || !includePageContext) return
+    v1Api.listVaultNotes()
+      .then((notes) => setVaultNotes(Array.isArray(notes) ? notes : []))
+      .catch(() => {})
+  }, [isOpen, includePageContext, currentRoute])
+
+  // Save chat history cleanly (localStorage always + Firestore if authenticated)
   useEffect(() => {
     if (!historyLoaded || messages.length <= 1) return
-    const uid = auth.currentUser?.uid
+    const uid = getEffectiveUser()?.uid
     if (!uid) return
-    const timer = setTimeout(() => saveChatHistory(messages, uid), 1500)
+    const timer = setTimeout(() => {
+      try {
+        const compact = messages.slice(-40).map(m => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          suggestedFollowUps: m.suggestedFollowUps || [],
+          actionsExecuted: m.actionsExecuted || [],
+        }))
+        localStorage.setItem(getLocalChatKey(uid), JSON.stringify(compact))
+      } catch {}
+      if (auth.currentUser?.uid) saveChatHistory(messages, auth.currentUser.uid)
+    }, 800)
     return () => clearTimeout(timer)
   }, [messages, historyLoaded])
 
@@ -301,9 +409,21 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
     setLoading(true)
 
     const context = {
+      includePageContext,
+      currentPage: includePageContext
+        ? { route: currentRoute, name: pageName, label: pageMeta.label }
+        : null,
       trackedSkills: skills.map(s => ({ id: s.id, name: s.name || s.title, progress: s.progress, status: s.status })),
       tasks: tasks.map(t => ({ id: t.id, title: t.title, priority: t.priority, status: t.status, deadline: t.deadline })),
-      activeRoadmap: roadmap ? { title: roadmap.title, phasesCount: roadmap.phases?.length } : null
+      activeRoadmap: roadmap ? { title: roadmap.title, phasesCount: roadmap.phases?.length } : null,
+      vaultNotes: includePageContext
+        ? vaultNotes.slice(0, 6).map(n => ({
+            id: n.id,
+            title: n.title,
+            file_path: n.file_path,
+            excerpt: (n.content_excerpt || '').slice(0, 240),
+          }))
+        : [],
     }
 
     const payload = {
@@ -395,41 +515,83 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
       {
         id: 'welcome_reset',
         role: 'assistant',
-        content: '🔄 Conversation reset. How can I help you level up today?',
-        suggestedFollowUps: [
-          'What should I learn next?',
-          "Plan today's tasks",
-          'Practice interview questions'
-        ],
+        content: `🔄 Conversation reset. Still docked alongside **${pageMeta.label}** — what should we tackle next?`,
+        suggestedFollowUps: pageMeta.prompts.slice(0, 3).map(p => p.prompt),
         pendingActions: [],
         actionsExecuted: []
       }
     ]
     setMessages(freshMessages)
-    const uid = auth.currentUser?.uid
-    if (uid) saveChatHistory(freshMessages, uid)
+    const uid = getEffectiveUser()?.uid
+    if (uid) {
+      try { localStorage.removeItem(getLocalChatKey(uid)) } catch {}
+    }
+    if (auth.currentUser?.uid) saveChatHistory(freshMessages, auth.currentUser.uid)
+  }
+
+  // Drag-resize handler (Antigravity-style edge resize handle)
+  const startResize = (e) => {
+    if (!onPanelWidthChange || !isDesktop) return
+    e.preventDefault()
+    const startX = e.touches ? e.touches[0].clientX : e.clientX
+    const startWidth = panelWidth
+    const maxAllowed = Math.max(440, Math.min(820, window.innerWidth - 340))
+
+    onResizingChange?.(true)
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor = 'ew-resize'
+
+    const handleMove = (ev) => {
+      const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX
+      const delta = dockSide === 'right' ? startX - clientX : clientX - startX
+      const next = Math.round(Math.min(maxAllowed, Math.max(320, startWidth + delta)))
+      onPanelWidthChange(next)
+    }
+
+    const handleEnd = () => {
+      onResizingChange?.(false)
+      document.body.style.userSelect = ''
+      document.body.style.cursor = ''
+      window.removeEventListener('mousemove', handleMove)
+      window.removeEventListener('mouseup', handleEnd)
+      window.removeEventListener('touchmove', handleMove)
+      window.removeEventListener('touchend', handleEnd)
+    }
+
+    window.addEventListener('mousemove', handleMove)
+    window.addEventListener('mouseup', handleEnd)
+    window.addEventListener('touchmove', handleMove)
+    window.addEventListener('touchend', handleEnd)
+  }
+
+  const toggleWideMode = () => {
+    if (!onPanelWidthChange) return
+    const maxAllowed = typeof window !== 'undefined' ? Math.max(440, Math.min(640, window.innerWidth - 360)) : 600
+    onPanelWidthChange(panelWidth >= 520 ? 400 : maxAllowed)
   }
 
   if (!isOpen) return null
 
+  const isWide = panelWidth >= 520
+
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
-      {/* Backdrop */}
+    <>
+      {/* Mobile / tablet backdrop only (desktop uses docked Chrome-Gemini side panel) */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15 }}
-        className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+        className="fixed inset-0 z-30 bg-black/40 backdrop-blur-xs lg:hidden"
         onClick={onClose}
       />
 
-      {/* Drawer Panel */}
-      <motion.div
-        initial={{ x: '100%' }}
+      {/* Docked Side Panel (movable Left/Right + edge drag-resizable on lg+) */}
+      <motion.aside
+        initial={{ x: dockSide === 'left' ? '-100%' : '100%' }}
         animate={{ x: 0 }}
-        exit={{ x: '100%' }}
-        transition={{ type: 'spring', damping: 26, stiffness: 280 }}
+        exit={{ x: dockSide === 'left' ? '-100%' : '100%' }}
+        transition={{ type: 'spring', damping: 28, stiffness: 320 }}
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
@@ -437,35 +599,103 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
           setDragOver(false)
           if (e.dataTransfer.files?.[0]) handleImageFile(e.dataTransfer.files[0])
         }}
-        className={`relative w-full max-w-lg bg-card shadow-2xl h-full flex flex-col z-10 border-l border-border ${
-          dragOver ? 'ring-2 ring-orange-500 bg-orange-500/5' : ''
-        }`}
-        role="dialog"
-        aria-modal="true"
+        style={
+          isDesktop
+            ? {
+                width: `${panelWidth}px`,
+                ...(dockSide === 'left'
+                  ? { left: sidebarOffset, right: 'auto' }
+                  : { right: 0, left: 'auto' }),
+              }
+            : undefined
+        }
+        className={`fixed top-0 bottom-0 z-40 w-full sm:w-[400px] bg-card shadow-2xl lg:shadow-none flex flex-col ${
+          dockSide === 'left' && isDesktop
+            ? 'border-r border-border'
+            : 'right-0 border-l border-border'
+        } ${dragOver ? 'ring-2 ring-orange-500 bg-orange-500/5' : ''}`}
+        aria-label="LevelUP Gemini Side Panel"
         aria-labelledby="ai-chat-title"
       >
+        {/* Drag-to-Resize Edge Handle (desktop only) */}
+        {isDesktop && (
+          <div
+            onMouseDown={startResize}
+            onTouchStart={startResize}
+            onDoubleClick={() => onPanelWidthChange?.(400)}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Drag to resize AI chat width (double-click to reset)"
+            title="Drag to resize chat width (double-click to reset to 400px)"
+            className={`hidden lg:flex items-center justify-center group absolute top-0 bottom-0 w-2.5 z-50 cursor-ew-resize select-none ${
+              dockSide === 'right' ? '-left-1' : '-right-1'
+            }`}
+          >
+            <div
+              className={`h-full w-[2px] transition-colors ${
+                isResizing ? 'bg-orange-500' : 'bg-transparent group-hover:bg-orange-500/60'
+              }`}
+            />
+            <div
+              className={`absolute top-1/2 -translate-y-1/2 w-1.5 h-10 rounded-full transition-all ${
+                isResizing
+                  ? 'bg-orange-500 scale-y-110 opacity-100'
+                  : 'bg-border opacity-0 group-hover:opacity-100 group-hover:bg-orange-500'
+              }`}
+            />
+          </div>
+        )}
+
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-border flex items-center justify-between bg-card shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-orange-600 text-white flex items-center justify-center shadow-xs">
+        <div className="px-4 py-3 border-b border-border flex items-center justify-between bg-card shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-white flex items-center justify-center shadow-2xs shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 id="ai-chat-title" className="text-sm font-bold text-foreground">
-                  LevelUP AI Assistant
+                <h2 id="ai-chat-title" className="text-sm font-bold text-foreground truncate">
+                  LevelUP Gemini
                 </h2>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
-                  Active
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
+                  {dockSide === 'left' ? 'Left' : 'Right'}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                Voice & text AI tutor • DSA, vision inspector & tasks scheduler
+              <p className="text-[11px] text-muted-foreground truncate">
+                Drag edge to resize • Ctrl + /
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 shrink-0">
+            {/* Move Side Toggle (Left / Right) */}
+            {isDesktop && onDockSideChange && (
+              <button
+                onClick={() => onDockSideChange(dockSide === 'right' ? 'left' : 'right')}
+                title={dockSide === 'right' ? 'Move panel to Left side' : 'Move panel to Right side'}
+                aria-label={dockSide === 'right' ? 'Move panel to Left side' : 'Move panel to Right side'}
+                className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              >
+                {dockSide === 'right' ? <PanelLeft className="w-4 h-4" /> : <PanelRight className="w-4 h-4" />}
+              </button>
+            )}
+
+            {/* Wide / Compact Size Toggle */}
+            {isDesktop && onPanelWidthChange && (
+              <button
+                onClick={toggleWideMode}
+                title={isWide ? 'Compact chat width (400px)' : 'Expand chat width (~600px)'}
+                aria-label={isWide ? 'Compact chat width' : 'Expand chat width'}
+                className={`p-1.5 rounded-xl transition-colors ${
+                  isWide
+                    ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                }`}
+              >
+                {isWide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            )}
+
             {/* Voice Toggle */}
             <button
               onClick={() => {
@@ -473,7 +703,7 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
                 setVoiceEnabled(!voiceEnabled)
               }}
               title={voiceEnabled ? 'Voice Tutor: ON (Click to mute)' : 'Voice Tutor: OFF (Click to unmute)'}
-              className={`p-2 rounded-xl transition-colors ${
+              className={`p-1.5 rounded-xl transition-colors ${
                 voiceEnabled
                   ? 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20'
                   : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
@@ -484,18 +714,51 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
 
             <button
               onClick={handleResetChat}
-              title="Reset chat"
-              className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              title="New conversation"
+              className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
             <button
               onClick={() => { stopSpeaking(); onClose() }}
-              className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+              title="Close side panel (Ctrl + /)"
+              aria-label="Close AI side panel"
+              className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+        </div>
+
+        {/* Chrome-style Live Page Context Bar */}
+        <div className="px-4 py-2 border-b border-border/80 bg-secondary/40 flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIncludePageContext(prev => !prev)}
+            title={includePageContext ? 'Click to stop sharing current page & vault notes' : 'Click to share current page & vault notes'}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+              includePageContext
+                ? 'bg-card text-foreground border-border shadow-2xs hover:border-orange-500/40'
+                : 'bg-transparent text-muted-foreground border-border/60 hover:text-foreground'
+            }`}
+          >
+            {includePageContext ? (
+              <>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <Globe className="w-3 h-3 text-orange-500" />
+                <span>Sharing: {pageMeta.label}</span>
+              </>
+            ) : (
+              <>
+                <EyeOff className="w-3 h-3" />
+                <span>Page context off</span>
+              </>
+            )}
+          </button>
+
+          <span className="text-[10px] font-mono text-muted-foreground truncate">
+            {includePageContext ? `${vaultNotes.length} notes · ${tasks.length} tasks` : 'Private chat'}
+          </span>
         </div>
 
         {/* Live Speaking Indicator Banner */}
@@ -665,23 +928,39 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Starter Prompts (if chat is fresh) */}
+        {/* Page-Aware Starter Prompts */}
         {messages.length === 1 && (
-          <div className="px-4 py-2 border-t border-border bg-card/80">
+          <div className="px-4 py-2.5 border-t border-border bg-card/80">
             <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
-              Quick Suggestions
+              {pageMeta.label} Suggestions
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {STARTER_PROMPTS.map((item, i) => (
+            <div className="grid grid-cols-2 gap-1.5">
+              {pageMeta.prompts.map((item, i) => (
                 <button
                   key={i}
                   onClick={() => handleSendMessage(item.prompt)}
-                  className="p-2.5 rounded-2xl text-left bg-secondary/50 border border-border hover:border-orange-500/50 hover:bg-orange-500/10 transition-all text-[11px] font-medium text-foreground line-clamp-2"
+                  className="p-2 rounded-xl text-left bg-secondary/50 border border-border hover:border-orange-500/50 hover:bg-orange-500/10 transition-all text-[11px] font-medium text-foreground line-clamp-2"
                 >
                   {item.label}
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* Always-handy Quick Page Action Strip once chat is active */}
+        {messages.length > 1 && includePageContext && (
+          <div className="px-4 pt-2 pb-1 border-t border-border/70 bg-card/60 flex flex-wrap items-center gap-1.5">
+            {pageMeta.prompts.slice(0, 3).map((item, i) => (
+              <button
+                key={i}
+                disabled={loading}
+                onClick={() => handleSendMessage(item.prompt)}
+                className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-secondary/70 border border-border hover:border-orange-500/50 hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         )}
 
@@ -727,6 +1006,8 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
             {/* Hidden file input for images */}
             <input
               ref={fileInputRef}
+              id="ai-chat-file-input"
+              name="attachment"
               type="file"
               accept="image/*"
               className="hidden"
@@ -761,8 +1042,10 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
 
             <input
               ref={inputRef}
+              id="ai-chat-prompt-input"
+              name="prompt"
               type="text"
-              placeholder={isRecording ? 'Listening...' : 'Ask anything, paste GitHub link, or manage tasks...'}
+              placeholder={isRecording ? 'Listening...' : `Ask Gemini about ${pageMeta.label}...`}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               disabled={loading}
@@ -779,8 +1062,8 @@ export const AIChatDrawer = ({ isOpen, onClose }) => {
             </button>
           </form>
         </div>
-      </motion.div>
-    </div>
+      </motion.aside>
+    </>
   )
 }
 

@@ -8,20 +8,21 @@ from app.services.llm_client import get_client, parse_llm_json
 
 logger = logging.getLogger("levelup.chat_agent")
 
-CHAT_SYSTEM_PROMPT = """You are LevelUP AI Assistant — an expert career coach, coding mentor, and system design reviewer.
+CHAT_SYSTEM_PROMPT = """You are LevelUP AI Assistant — an expert career coach, coding mentor, and Chrome-style docked study copilot.
 
-You have access to the user's learning context (skills, tasks, roadmaps) provided below.
+You live in a docked side panel alongside the user's workspace and have access to their live page context (`currentPage`), active skills, tasks, roadmaps, and Cloud Vault markdown notes (`vaultNotes`) when shared.
 
 Your capabilities:
-1. **Mentorship**: Concise, encouraging advice on coding, DSA, system design, and career growth.
-2. **Workspace Actions**: Use the provided tools to create/update/delete tasks and skills when the user asks. You can chain multiple tool calls in one turn.
-3. **Vision & GitHub**: Analyze architecture diagrams, code screenshots, and GitHub repos.
+1. **Page & Vault Copilot**: Explain, summarize, and connect concepts across what the user is currently viewing and their stored vault notes.
+2. **Mentorship**: Concise, encouraging advice on coding, DSA, system design, and career growth.
+3. **Workspace Actions**: Use the provided tools to create/update/delete tasks and skills when the user asks. You can chain multiple tool calls in one turn.
+4. **Vision & GitHub**: Analyze architecture diagrams, code screenshots, and GitHub repos.
 
 Guidelines:
-- Use markdown formatting in your replies (bullets, bold, code blocks).
+- Use clean markdown formatting (bullets, bold, code blocks, cite note titles/paths when referencing vault notes).
 - When updating tasks/skills, match by title from the context provided.
 - Be encouraging, technical yet accessible.
-- After answering, suggest 2-3 follow-up questions the user might ask.
+- After answering, suggest 2-3 crisp follow-up prompts tailored to the active page.
 """
 
 AGENT_TOOLS = [
@@ -201,6 +202,10 @@ def _smart_fallback_response(query: str, context: Dict[str, Any]) -> Dict[str, A
     q = query.lower()
     tracked_skills = context.get('trackedSkills') or []
     tasks = context.get('tasks') or []
+    vault_notes = context.get('vaultNotes') or []
+    current_page = context.get('currentPage') or {}
+    page_label = current_page.get('label') or current_page.get('name') or ''
+    active_roadmap = context.get('activeRoadmap') or {}
 
     actions = []
     follow_ups = [
@@ -243,11 +248,44 @@ def _smart_fallback_response(query: str, context: Dict[str, Any]) -> Dict[str, A
             ]
         }
 
-    # 2. General Fallback
+    # 2. Contextual Page & Vault Summary
+    if any(k in q for k in ('summarize', 'summary', 'this page', 'what am i looking at', 'vault', 'my notes')):
+        lines = []
+        if page_label:
+            lines.append(f"📍 **Current View:** {page_label}")
+        if active_roadmap.get('title'):
+            lines.append(f"🧭 **Active Roadmap:** {active_roadmap['title']}")
+        if tracked_skills:
+            top_skills = ", ".join(f"{s.get('name')} ({s.get('progress', 0)}%)" for s in tracked_skills[:4] if s.get('name'))
+            if top_skills:
+                lines.append(f"📚 **Tracked Skills:** {top_skills}")
+        if tasks:
+            open_tasks = [t for t in tasks if t.get('status') != 'COMPLETED']
+            top_tasks = ", ".join(t.get('title', '') for t in open_tasks[:3] if t.get('title'))
+            lines.append(f"✅ **Open Tasks ({len(open_tasks)}):** {top_tasks or 'All caught up!'}")
+        if vault_notes:
+            lines.append("\n🧠 **Grounded Vault Notes:**")
+            for note in vault_notes[:4]:
+                excerpt = (note.get('excerpt') or '').replace('\n', ' ').strip()[:110]
+                lines.append(f"- **{note.get('title') or note.get('file_path')}** (`{note.get('file_path')}`): {excerpt}")
+
+        summary_body = "\n".join(lines) if lines else "Share your active page context using the toggle above so I can ground answers in your current tab and notes."
+        return {
+            'reply': f"### Workspace Context Snapshot\n{summary_body}",
+            'actions': [],
+            'suggestedFollowUps': [
+                "Create a study task from these notes",
+                "Quiz me on my top note",
+                "What should I focus on next?"
+            ]
+        }
+
+    # 3. General Fallback
     skill_names = [s.get('name') for s in tracked_skills[:3] if s.get('name')]
     skills_context = f" I see you're working on **{', '.join(skill_names)}**." if skill_names else ""
+    page_note = f" (Viewing **{page_label}**)" if page_label else ""
     return {
-        'reply': f"👋 I'm your **LevelUP AI Career & Study Assistant**.{skills_context}\n\nI can help you:\n- **Analyze architecture diagrams and GitHub repos** for best practices\n- **Auto-schedule and organize tasks** on your Kanban board\n- **Update your skills and progress** in real-time\n- **Practice technical interview questions**\n\nWhat would you like to work on right now?",
+        'reply': f"👋 I'm your **LevelUP AI Side Panel**{page_note}.{skills_context}\n\nI can help you:\n- **Summarize & reason over your active page & Cloud Vault notes**\n- **Analyze architecture diagrams and GitHub repos**\n- **Auto-schedule and organize tasks** on your Kanban board\n- **Practice technical interview questions**\n\nWhat would you like to work on right now?",
         'actions': [],
         'suggestedFollowUps': follow_ups
     }

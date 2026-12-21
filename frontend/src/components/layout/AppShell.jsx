@@ -60,17 +60,64 @@ export const AppShell = ({ children }) => {
   const currentUser = getEffectiveUser()
   const { theme, toggleTheme } = useTheme()
 
-  const [collapsed, setCollapsed]       = useState(false)
+  const [collapsed, setCollapsed]       = useState(() => {
+    if (typeof window === 'undefined') return false
+    return localStorage.getItem('levelup_sidebar_collapsed') === 'true'
+  })
   const [mobileOpen, setMobileOpen]     = useState(false)
   const [scrolled, setScrolled]         = useState(false)
-  const [chatOpen, setChatOpen]         = useState(false)
+  const [chatOpen, setChatOpen]         = useState(() => {
+    if (typeof window === 'undefined') return false
+    return localStorage.getItem('levelup_ai_panel_open') === 'true'
+  })
+  const [panelWidth, setPanelWidth]     = useState(() => {
+    if (typeof window === 'undefined') return 400
+    const saved = Number(localStorage.getItem('levelup_ai_panel_width'))
+    return Number.isFinite(saved) && saved >= 320 && saved <= 820 ? saved : 400
+  })
+  const [dockSide, setDockSide]         = useState(() => {
+    if (typeof window === 'undefined') return 'right'
+    return localStorage.getItem('levelup_ai_panel_side') === 'left' ? 'left' : 'right'
+  })
+  const [isResizing, setIsResizing]     = useState(false)
+  const [isDesktop, setIsDesktop]       = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  )
+
+  useEffect(() => {
+    try { localStorage.setItem('levelup_sidebar_collapsed', String(collapsed)) } catch {}
+  }, [collapsed])
+
+  const updateChatOpen = (nextOrUpdater) => {
+    setChatOpen((prev) => {
+      const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(prev) : Boolean(nextOrUpdater)
+      try { localStorage.setItem('levelup_ai_panel_open', String(next)) } catch {}
+      return next
+    })
+  }
+
+  useEffect(() => {
+    try { localStorage.setItem('levelup_ai_panel_width', String(panelWidth)) } catch {}
+  }, [panelWidth])
+
+  useEffect(() => {
+    try { localStorage.setItem('levelup_ai_panel_side', dockSide) } catch {}
+  }, [dockSide])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = (e) => setIsDesktop(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
 
   // Global Ctrl + / or Cmd + / shortcut to toggle AI Chatbot
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === '/' || e.key === '?')) {
         e.preventDefault()
-        setChatOpen((prev) => !prev)
+        updateChatOpen((prev) => !prev)
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -207,10 +254,16 @@ export const AppShell = ({ children }) => {
       <div
         className="flex flex-col flex-1 min-w-0 min-h-screen"
         style={{
-          marginLeft: collapsed
-            ? 'var(--sidebar-collapsed-w)'
-            : 'var(--sidebar-w)',
-          transition: 'margin-left 0.2s ease',
+          marginLeft:
+            chatOpen && isDesktop && dockSide === 'left'
+              ? `calc(${collapsed ? 'var(--sidebar-collapsed-w)' : 'var(--sidebar-w)'} + ${panelWidth}px)`
+              : collapsed
+                ? 'var(--sidebar-collapsed-w)'
+                : 'var(--sidebar-w)',
+          marginRight: chatOpen && isDesktop && dockSide === 'right' ? `${panelWidth}px` : '0px',
+          transition: isResizing
+            ? 'none'
+            : 'margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1), margin-right 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
 
@@ -253,14 +306,19 @@ export const AppShell = ({ children }) => {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
-            {/* Ask AI Assistant quick button */}
+            {/* Ask AI Side Panel toggle */}
             <button
-              onClick={() => setChatOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white shadow-2xs transition-all"
-              title="Open AI Assistant (Ctrl + /)"
+              onClick={() => updateChatOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
+                chatOpen
+                  ? 'bg-orange-600 text-white ring-2 ring-orange-500/30 shadow-xs'
+                  : 'bg-orange-600 hover:bg-orange-700 text-white shadow-2xs'
+              }`}
+              title="Toggle AI Side Panel (Ctrl + /)"
+              aria-pressed={chatOpen}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Ask AI</span>
+              <span>{chatOpen ? 'AI Panel' : 'Ask AI'}</span>
             </button>
 
             {/* Theme Toggle (Layrs Light / Dark) */}
@@ -308,8 +366,21 @@ export const AppShell = ({ children }) => {
         })}
       </nav>
 
-      {/* ── AI Assistant Drawer (triggered via Topbar Ask AI / Ctrl+/) ───── */}
-      <AIChatDrawer isOpen={chatOpen} onClose={() => setChatOpen(false)} />
+      {/* ── AI Side Panel (Movable & Resizable Chrome-Gemini style, Ctrl+/) ─ */}
+      <AIChatDrawer
+        isOpen={chatOpen}
+        onClose={() => updateChatOpen(false)}
+        currentRoute={location.pathname + location.search}
+        pageName={pagePathName}
+        panelWidth={panelWidth}
+        onPanelWidthChange={setPanelWidth}
+        dockSide={dockSide}
+        onDockSideChange={setDockSide}
+        sidebarOffset={collapsed ? 'var(--sidebar-collapsed-w)' : 'var(--sidebar-w)'}
+        isDesktop={isDesktop}
+        isResizing={isResizing}
+        onResizingChange={setIsResizing}
+      />
     </div>
   )
 }
