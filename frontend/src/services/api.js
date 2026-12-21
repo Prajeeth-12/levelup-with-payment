@@ -99,6 +99,9 @@ const normalizeTaskDoc = (doc) => ({
   status: toUiStatus(doc.status),
   notes: doc.notes || '',
   deadline: doc.deadline || '',
+  estimated_minutes: doc.estimated_minutes ?? null,
+  vault_folder: doc.vault_folder || '',
+  note_count: Number(doc.note_count || 0),
   completedAt: doc.completedAt || doc.completed_at || null,
 })
 
@@ -202,12 +205,15 @@ export const subscribeToTasks = (userId, onNext, onError) => {
 }
 
 export const createTask = async (task) => {
+  const rawEtd = task.estimated_minutes
   const item = await v1Api.createTask({
     title: (task.title || '').trim(),
     notes: task.notes || '',
     priority: task.priority || 'MEDIUM',
     status: toApiStatus(task.status),
     deadline: task.deadline || null,
+    estimated_minutes: rawEtd ? Number(rawEtd) : null,
+    vault_folder: task.vault_folder || null,
     user_skill_id: task.skillId || task.user_skill_id || null,
   })
   return normalizeTaskDoc(item)
@@ -220,6 +226,10 @@ export const updateTask = async (taskId, task) => {
   if (task.priority !== undefined) payload.priority = task.priority
   if (task.status !== undefined) payload.status = toApiStatus(task.status)
   if (task.deadline !== undefined) payload.deadline = task.deadline || null
+  if (task.estimated_minutes !== undefined) {
+    payload.estimated_minutes = task.estimated_minutes ? Number(task.estimated_minutes) : null
+  }
+  if (task.vault_folder !== undefined) payload.vault_folder = task.vault_folder || null
   if (task.skillId !== undefined || task.user_skill_id !== undefined) {
     payload.user_skill_id = task.skillId || task.user_skill_id || ''
   }

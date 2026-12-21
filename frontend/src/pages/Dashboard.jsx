@@ -399,6 +399,7 @@ const Dashboard = () => {
                           <span className="font-semibold text-orange-600 dark:text-orange-400">{task.priority}</span>
                           <span>•</span>
                           <span>{task.status === 'IN_PROGRESS' ? 'In Progress' : 'Up Next'}</span>
+                          {task.estimated_minutes ? <span>• {task.estimated_minutes}m</span> : null}
                           {task.deadline && <span>• Due {task.deadline.slice(0, 10)}</span>}
                         </div>
                       </div>

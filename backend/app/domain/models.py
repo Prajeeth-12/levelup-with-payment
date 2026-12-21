@@ -237,6 +237,8 @@ class Task(Base):
     priority: Mapped[PriorityLevel] = mapped_column(SAEnum(PriorityLevel), default=PriorityLevel.MEDIUM, nullable=False)
     status: Mapped[TaskStatus] = mapped_column(SAEnum(TaskStatus), default=TaskStatus.TODO, nullable=False)
     deadline: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    estimated_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    vault_folder: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
@@ -347,6 +349,9 @@ class VaultNote(Base):
     user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     user_skill_id: Mapped[Optional[str]] = mapped_column(
         String(64), ForeignKey("user_skills.id", ondelete="SET NULL"), nullable=True
+    )
+    task_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
     )
     file_path: Mapped[str] = mapped_column(String(300), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)

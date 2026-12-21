@@ -1,6 +1,6 @@
 from typing import AsyncIterator
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
@@ -36,6 +36,30 @@ def create_engine_and_sessionmaker(database_url: str = settings.DATABASE_URL):
 
 async def init_db(engine: Engine) -> None:
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_columns(engine)
+
+
+def _ensure_schema_columns(engine: Engine) -> None:
+    """Idempotently add newer nullable columns to pre-existing SQLite/PostgreSQL tables."""
+    migrations = {
+        "tasks": {
+            "estimated_minutes": "INTEGER",
+            "vault_folder": "VARCHAR(200)",
+        },
+        "vault_notes": {
+            "task_id": "VARCHAR(64)",
+        },
+    }
+    inspector = inspect(engine)
+    existing_tables = set(inspector.get_table_names())
+    with engine.begin() as conn:
+        for table_name, cols in migrations.items():
+            if table_name not in existing_tables:
+                continue
+            present = {c["name"] for c in inspector.get_columns(table_name)}
+            for col_name, col_type in cols.items():
+                if col_name not in present:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"))
 
 
 class UnitOfWork:

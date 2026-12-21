@@ -2,7 +2,7 @@ import io
 import re
 import uuid
 import zipfile
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -13,6 +13,7 @@ from app.core.security import AuthUser, get_current_user
 from app.domain.enums import PriorityLevel
 from app.domain.models import Task, VaultNote
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
+from app.services.llm_client import ask_ai
 
 router = APIRouter(prefix="/api/v1/vault", tags=["Knowledge Vault"])
 
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/api/v1/vault", tags=["Knowledge Vault"])
 class VaultFileIn(BaseModel):
     file_path: str = Field(..., min_length=1, max_length=300)
     content: str = ""
+    task_id: Optional[str] = None
 
 
 class VaultSyncIn(BaseModel):
@@ -34,6 +36,7 @@ def _serialize_note_summary(note: VaultNote) -> dict:
         "title": note.title,
         "s3_key": note.s3_key,
         "user_skill_id": note.user_skill_id,
+        "task_id": note.task_id,
         "tags": note.tags_json or [],
         "open_tasks": note.open_tasks_json or [],
         "excerpt": note.content_excerpt,
@@ -142,6 +145,82 @@ async def get_vault_note(
     }
 
 
+@router.post("/notes/{note_id}/link-related")
+async def link_related_notes(
+    note_id: str,
+    user: AuthUser = Depends(get_current_user),
+    uow: UnitOfWork = Depends(get_uow),
+    store: BlobStore = Depends(get_blob_store),
+):
+    note = await uow.vault.get(note_id)
+    if not note or note.user_id != user.uid:
+        raise HTTPException(status_code=404, detail="Vault note not found")
+
+    raw_bytes = store.get_object(note.s3_key)
+    content = raw_bytes.decode("utf-8") if raw_bytes is not None else (note.content_excerpt or "")
+    already_linked = {lk.target_title.lower() for lk in (note.outgoing_links or [])}
+    candidates = [
+        n for n in uow.vault.list_by_user(user.uid)
+        if n.id != note.id and n.title.lower() not in already_linked
+    ]
+    if not candidates:
+        return {"added_links": [], "note": _serialize_note_summary(note)}
+
+    source_tokens = set(re.findall(r"[a-z0-9]{3,}", f"{note.title} {' '.join(note.tags_json or [])} {content}".lower()))
+    scored = []
+    for cand in candidates:
+        cand_tokens = set(re.findall(r"[a-z0-9]{3,}", f"{cand.title} {' '.join(cand.tags_json or [])} {cand.content_excerpt}".lower()))
+        overlap = len(source_tokens & cand_tokens)
+        if cand.task_id and cand.task_id == note.task_id:
+            overlap += 1
+        if overlap > 0:
+            scored.append((overlap, cand.title))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    fallback_titles = [t for _, t in scored[:3]]
+
+    cand_map = {c.title.lower(): c.title for c in candidates}
+    ai_res = await ask_ai(
+        system_prompt=(
+            "Select up to 3 existing note titles that conceptually relate to the source study note. "
+            "Return JSON strictly as {\"titles\": [\"...\"]} using ONLY exact strings from candidate_titles."
+        ),
+        payload={
+            "source_title": note.title,
+            "source_content": content[:2000],
+            "candidate_titles": [c.title for c in candidates[:40]],
+        },
+        fallback={"titles": fallback_titles},
+        use_fast=True,
+    )
+    picked = []
+    for raw_t in (ai_res.get("titles") if isinstance(ai_res, dict) else []) or []:
+        canon = cand_map.get(str(raw_t).strip().lower())
+        if canon and canon not in picked:
+            picked.append(canon)
+    picked = picked[:3]
+
+    if not picked:
+        return {"added_links": [], "note": _serialize_note_summary(note)}
+
+    link_lines = "\n".join(f"- [[{t}]]" for t in picked)
+    if re.search(r"^##\s+Related\b", content, re.MULTILINE):
+        updated_content = f"{content.rstrip()}\n{link_lines}\n"
+    else:
+        updated_content = f"{content.rstrip()}\n\n## Related\n{link_lines}\n"
+
+    use_case = SyncVaultUseCase(uow, store)
+    await use_case.execute(
+        user.uid,
+        [SyncFileInput(file_path=note.file_path, content=updated_content, task_id=note.task_id)],
+        prune=False,
+    )
+    saved = uow.vault.get_by_path(user.uid, note.file_path)
+    return {
+        "added_links": picked,
+        "note": _serialize_note_summary(saved) if saved else _serialize_note_summary(note),
+    }
+
+
 @router.put("/notes")
 async def save_single_note(
     body: VaultFileIn,
@@ -152,7 +231,7 @@ async def save_single_note(
     use_case = SyncVaultUseCase(uow, store)
     await use_case.execute(
         user.uid,
-        [SyncFileInput(file_path=body.file_path, content=body.content)],
+        [SyncFileInput(file_path=body.file_path, content=body.content, task_id=body.task_id)],
         prune=False,
     )
     saved = uow.vault.get_by_path(user.uid, body.file_path.replace("\\", "/").strip().lstrip("/"))
@@ -169,7 +248,7 @@ async def sync_vault(
     use_case = SyncVaultUseCase(uow, store)
     return await use_case.execute(
         user.uid,
-        [SyncFileInput(file_path=f.file_path, content=f.content) for f in body.files],
+        [SyncFileInput(file_path=f.file_path, content=f.content, task_id=f.task_id) for f in body.files],
         prune=body.prune,
     )
 

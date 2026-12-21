@@ -76,6 +76,7 @@ const DroppableColumn = ({
   onMoveStatus,
   onSetPriority,
   onAssignSkill,
+  onOpenFolder,
   onOpenNewTaskModal,
   isOverTarget,
 }) => {
@@ -183,6 +184,7 @@ const DroppableColumn = ({
                 onMoveStatus={onMoveStatus}
                 onSetPriority={onSetPriority}
                 onAssignSkill={onAssignSkill}
+                onOpenFolder={onOpenFolder}
               />
             ))
           ) : (
@@ -231,6 +233,7 @@ export const TaskColumnBoard = ({
   onMoveStatus,
   onSetPriority,
   onAssignSkill,
+  onOpenFolder,
   onOpenNewTaskModal,
 }) => {
   // Sort state per column: 'priority' | 'deadline' | 'title'
@@ -392,6 +395,7 @@ export const TaskColumnBoard = ({
               onMoveStatus={onMoveStatus}
               onSetPriority={onSetPriority}
               onAssignSkill={onAssignSkill}
+              onOpenFolder={onOpenFolder}
               onOpenNewTaskModal={onOpenNewTaskModal}
               isOverTarget={overColumnId === col.id}
             />

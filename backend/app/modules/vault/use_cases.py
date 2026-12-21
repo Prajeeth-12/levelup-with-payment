@@ -17,6 +17,7 @@ FREE_VAULT_NOTE_LIMIT = 20
 class SyncFileInput:
     file_path: str
     content: str
+    task_id: Optional[str] = None
 
 
 class SyncVaultUseCase:
@@ -36,18 +37,35 @@ class SyncVaultUseCase:
                 return us.id
         return None
 
+    def _match_task_id(
+        self,
+        user_id: str,
+        file_path: str,
+        explicit_task_id: Optional[str] = None,
+    ) -> Optional[str]:
+        tasks = self.uow.tasks.list_by_user(user_id)
+        if explicit_task_id:
+            for t in tasks:
+                if t.id == explicit_task_id:
+                    return t.id
+        norm = file_path.replace("\\", "/").strip("/")
+        for t in tasks:
+            if t.vault_folder and norm.startswith(f"{t.vault_folder.strip('/')}/"):
+                return t.id
+        return None
+
     async def execute(self, user_id: str, files: Iterable[SyncFileInput], prune: bool = False) -> dict:
         self.uow.users.ensure_user(user_id)
         file_list = list(files)
 
         existing_notes = {n.file_path: n for n in self.uow.vault.list_by_user(user_id)}
         incoming_paths: set[str] = set()
-        parsed_items: list[tuple[ParsedMarkdown, str]] = []
+        parsed_items: list[tuple[ParsedMarkdown, str, Optional[str]]] = []
 
         for item in file_list:
             parsed = parse_markdown(item.file_path, item.content)
             incoming_paths.add(parsed.file_path)
-            parsed_items.append((parsed, item.content))
+            parsed_items.append((parsed, item.content, item.task_id))
 
         # Enforce Free tier 20-note limit when billing is enabled
         if settings.BILLING_ENABLED:
@@ -63,11 +81,12 @@ class SyncVaultUseCase:
         added = updated = skipped = deleted = 0
         pending_links: list[tuple[VaultNote, List[str]]] = []
 
-        for parsed, raw_content in parsed_items:
+        for parsed, raw_content, explicit_task_id in parsed_items:
             s3_key = f"vaults/{user_id}/{parsed.file_path}"
             existing = existing_notes.get(parsed.file_path)
+            task_id = self._match_task_id(user_id, parsed.file_path, explicit_task_id)
 
-            if existing and existing.content_hash == parsed.content_hash:
+            if existing and existing.content_hash == parsed.content_hash and existing.task_id == task_id:
                 skipped += 1
                 continue
 
@@ -82,6 +101,7 @@ class SyncVaultUseCase:
                 existing.content_excerpt = parsed.excerpt
                 existing.content_hash = parsed.content_hash
                 existing.user_skill_id = skill_id
+                existing.task_id = task_id
                 existing.outgoing_links.clear()
                 self.uow.session.flush()
                 note_obj = existing
@@ -90,6 +110,7 @@ class SyncVaultUseCase:
                 note_obj = VaultNote(
                     user_id=user_id,
                     user_skill_id=skill_id,
+                    task_id=task_id,
                     file_path=parsed.file_path,
                     title=parsed.title,
                     s3_key=s3_key,

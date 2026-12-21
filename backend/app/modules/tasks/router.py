@@ -8,6 +8,7 @@ from app.core.events import DomainEventBus, TaskCompletedEvent
 from app.core.security import AuthUser, get_current_user
 from app.domain.enums import PriorityLevel, TaskStatus
 from app.domain.models import ActivityLog, Task
+from app.domain.rules import slugify
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["Tasks"])
 
@@ -18,12 +19,19 @@ def _normalize_task_status(v):
     return v
 
 
+def _build_study_folder(title: str, task_id: str) -> str:
+    slug = slugify(title)[:48] or "topic"
+    return f"Study/{slug}-{task_id[:6]}"
+
+
 class TaskCreateIn(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     notes: str = ""
     priority: PriorityLevel = PriorityLevel.MEDIUM
     status: TaskStatus = TaskStatus.TODO
     deadline: Optional[str] = None
+    estimated_minutes: Optional[int] = Field(default=None, ge=5, le=1440)
+    vault_folder: Optional[str] = Field(default=None, max_length=200)
     user_skill_id: Optional[str] = None
     skillId: Optional[str] = None
     goal_id: Optional[str] = None
@@ -41,6 +49,8 @@ class TaskUpdateIn(BaseModel):
     priority: Optional[PriorityLevel] = None
     status: Optional[TaskStatus] = None
     deadline: Optional[str] = None
+    estimated_minutes: Optional[int] = Field(default=None, ge=5, le=1440)
+    vault_folder: Optional[str] = Field(default=None, max_length=200)
     user_skill_id: Optional[str] = None
     skillId: Optional[str] = None
 
@@ -50,7 +60,7 @@ class TaskUpdateIn(BaseModel):
         return _normalize_task_status(v)
 
 
-def _serialize_task(t: Task) -> dict:
+def _serialize_task(t: Task, note_count: int = 0) -> dict:
     return {
         "id": t.id,
         "title": t.title,
@@ -58,6 +68,9 @@ def _serialize_task(t: Task) -> dict:
         "priority": t.priority.value,
         "status": t.status.value,
         "deadline": t.deadline or "",
+        "estimated_minutes": t.estimated_minutes,
+        "vault_folder": t.vault_folder or "",
+        "note_count": note_count,
         "user_skill_id": t.user_skill_id,
         "skillId": t.user_skill_id or "",
         "goal_id": t.goal_id,
@@ -71,7 +84,18 @@ async def list_tasks(
     user: AuthUser = Depends(get_current_user),
     uow: UnitOfWork = Depends(get_uow),
 ):
-    return [_serialize_task(t) for t in uow.tasks.list_by_user(user.uid)]
+    tasks = uow.tasks.list_by_user(user.uid)
+    notes = uow.vault.list_by_user(user.uid)
+    counts: dict[str, int] = {}
+    for n in notes:
+        if n.task_id:
+            counts[n.task_id] = counts.get(n.task_id, 0) + 1
+        else:
+            for t in tasks:
+                if t.vault_folder and n.file_path.startswith(f"{t.vault_folder}/"):
+                    counts[t.id] = counts.get(t.id, 0) + 1
+                    break
+    return [_serialize_task(t, counts.get(t.id, 0)) for t in tasks]
 
 
 @router.post("", status_code=201)
@@ -89,12 +113,17 @@ async def create_task(
         priority=body.priority,
         status=body.status,
         deadline=body.deadline,
+        estimated_minutes=body.estimated_minutes,
+        vault_folder=body.vault_folder.strip("/") if body.vault_folder else None,
         user_skill_id=skill_ref or None,
         goal_id=body.goal_id,
         phase_id=body.phase_id,
         completed_at=datetime.now(timezone.utc) if body.status == TaskStatus.COMPLETED else None,
     )
     uow.tasks.add(task)
+    uow.session.flush()
+    if not task.vault_folder:
+        task.vault_folder = _build_study_folder(task.title, task.id)
     await uow.commit()
     return _serialize_task(task)
 
@@ -111,10 +140,10 @@ async def update_task(
         raise HTTPException(status_code=404, detail="Task not found")
 
     prev_status = task.status
-    for field in ("title", "notes", "priority", "deadline"):
+    for field in ("title", "notes", "priority", "deadline", "estimated_minutes", "vault_folder"):
         val = getattr(body, field)
         if val is not None:
-            setattr(task, field, val)
+            setattr(task, field, val.strip("/") if field == "vault_folder" and isinstance(val, str) else val)
     if body.user_skill_id is not None or body.skillId is not None:
         raw_sid = body.user_skill_id if body.user_skill_id is not None else body.skillId
         task.user_skill_id = raw_sid or None

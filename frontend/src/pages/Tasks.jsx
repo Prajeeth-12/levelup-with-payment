@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ListTodo, Plus, CheckCircle2, Circle, Pencil, Trash2,
@@ -24,6 +24,7 @@ const emptyForm = {
   title: '',
   skillId: '',
   deadline: '',
+  estimated_minutes: '',
   priority: 'MEDIUM',
   status: 'NOT_STARTED',
   notes: ''
@@ -225,6 +226,23 @@ const TaskSlideOver = ({
             </div>
           </div>
 
+          {/* Estimated Duration (ETD) */}
+          <div>
+            <label htmlFor="task-etd-input" className="label-base">Estimated Duration (mins, Optional)</label>
+            <input
+              id="task-etd-input"
+              name="estimated_minutes"
+              type="number"
+              min={5}
+              max={1440}
+              step={5}
+              className="input-base mt-1"
+              placeholder="e.g. 60 or 90"
+              value={form.estimated_minutes ?? ''}
+              onChange={(e) => onChange('estimated_minutes', e.target.value)}
+            />
+          </div>
+
           {/* Optional Skill Link */}
           <div>
             <label htmlFor="task-skill-select" className="label-base flex items-center justify-between">
@@ -291,6 +309,7 @@ const TaskSlideOver = ({
 // ─── Main Tasks Component ─────────────────────────────────────────────────────
 export const Tasks = () => {
   const location = useLocation()
+  const navigate = useNavigate()
   const { skills = [], getSkillById } = useSkills()
   const {
     tasks = [],
@@ -347,11 +366,17 @@ export const Tasks = () => {
       title: task.title || '',
       skillId: task.skillId || '',
       deadline: task.deadline || '',
+      estimated_minutes: task.estimated_minutes ?? '',
       priority: task.priority || 'MEDIUM',
       status: task.status || 'NOT_STARTED',
       notes: task.notes || '',
     })
     setShowForm(true)
+  }
+
+  const handleOpenFolder = (task) => {
+    if (!task?.vault_folder) return
+    navigate(`/graph?folder=${encodeURIComponent(task.vault_folder)}&taskId=${encodeURIComponent(task.id)}`)
   }
 
   const handleSubmit = async () => {
@@ -607,6 +632,7 @@ export const Tasks = () => {
             onMoveStatus={moveToStatus}
             onSetPriority={setTaskPriority}
             onAssignSkill={assignSkill}
+            onOpenFolder={handleOpenFolder}
             onOpenNewTaskModal={handleOpenNewTask}
           />
         ) : (
@@ -641,6 +667,7 @@ export const Tasks = () => {
                         onMoveStatus={moveToStatus}
                         onSetPriority={setTaskPriority}
                         onAssignSkill={assignSkill}
+                        onOpenFolder={handleOpenFolder}
                       />
                     ))}
                   </div>

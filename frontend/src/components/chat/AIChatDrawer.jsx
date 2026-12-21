@@ -308,12 +308,13 @@ export const AIChatDrawer = ({
             priority: act.data.priority || 'MEDIUM',
             status: act.data.status || 'NOT_STARTED',
             deadline: act.data.deadline || '',
+            estimated_minutes: act.data.estimated_minutes || null,
             notes: act.data.notes || ''
           })
           executed.push({
             type: 'CREATE_TASK',
             label: `Added Task: "${act.data.title}"`,
-            details: `${act.data.priority || 'MEDIUM'} Priority • ${act.data.status === 'IN_PROGRESS' ? 'Current' : 'To Do'}`
+            details: `${act.data.priority || 'MEDIUM'} Priority${act.data.estimated_minutes ? ` • ${act.data.estimated_minutes}m ETD` : ''} • ${act.data.status === 'IN_PROGRESS' ? 'Current' : 'To Do'}`
           })
         } else if (act.type === 'UPDATE_TASK_STATUS') {
           const targetTask = tasks.find(t => t.id === act.data.taskId || t.title?.toLowerCase() === act.data.taskTitle?.toLowerCase())

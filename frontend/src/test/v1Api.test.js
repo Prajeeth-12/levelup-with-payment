@@ -50,6 +50,11 @@ describe('v1Api client', () => {
     expect(skill.name).toBe('DP')
     expect(postSpy).toHaveBeenCalledWith('/api/v1/skills', { name: 'DP', category: 'Algorithms' }, expect.any(Object))
 
+    postSpy.mockResolvedValueOnce({ data: { added_links: ['System Design'] } })
+    const linked = await v1Api.linkRelatedNotes('n1')
+    expect(linked.added_links).toContain('System Design')
+    expect(postSpy).toHaveBeenLastCalledWith('/api/v1/vault/notes/n1/link-related', {}, expect.any(Object))
+
     getSpy.mockRestore()
     postSpy.mockRestore()
   })

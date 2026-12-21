@@ -5,7 +5,7 @@ import {
   CheckCircle2, Circle, Clock, Flame, AlertCircle,
   MoreVertical, Tag, ArrowRight, ArrowLeft, RotateCcw,
   Pencil, Trash2, Calendar, Check, ShieldAlert, Sparkles, ChevronRight,
-  GripVertical
+  GripVertical, FolderOpen
 } from 'lucide-react'
 
 export const PRIORITY_CONFIG = {
@@ -75,6 +75,7 @@ export const TaskCard = ({
   onMoveStatus,
   onSetPriority,
   onAssignSkill,
+  onOpenFolder,
   isOverlay = false,
   isDragging = false,
   dragHandleProps = {},
@@ -334,13 +335,20 @@ export const TaskCard = ({
           </div>
         </div>
 
-        {/* Metadata Badges: Deadline & Skill Tag */}
+        {/* Metadata Badges: Deadline, ETD & Skill Tag */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          {task.estimated_minutes ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-secondary text-muted-foreground border border-border">
+              <Clock className="w-3 h-3" />
+              <span>{task.estimated_minutes}m</span>
+            </span>
+          ) : null}
+
           {deadlineInfo && (
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${deadlineInfo.cls}`}
             >
-              <Clock className="w-3 h-3" />
+              <Calendar className="w-3 h-3" />
               <span>{deadlineInfo.text}</span>
             </span>
           )}
@@ -350,6 +358,19 @@ export const TaskCard = ({
               <Tag className="w-2.5 h-2.5" />
               <span className="truncate max-w-[120px]">{skillName}</span>
             </span>
+          ) : null}
+
+          {!isOverlay && task.vault_folder && onOpenFolder ? (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => onOpenFolder(task)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:bg-orange-500/10 transition-colors"
+              title={`Open study folder: ${task.vault_folder}`}
+            >
+              <FolderOpen className="w-3 h-3" />
+              <span>Notes{task.note_count > 0 ? ` (${task.note_count})` : ''}</span>
+            </button>
           ) : null}
         </div>
       </div>

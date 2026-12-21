@@ -44,6 +44,8 @@ export const v1Api = {
     (await v1Client.delete(`/api/v1/vault/notes/${encodeURIComponent(noteId)}`, { headers: await authHeaders() })).data,
   extractNoteTasks: async (noteId) =>
     (await v1Client.post(`/api/v1/vault/notes/${encodeURIComponent(noteId)}/extract-tasks`, {}, { headers: await authHeaders() })).data,
+  linkRelatedNotes: async (noteId) =>
+    (await v1Client.post(`/api/v1/vault/notes/${encodeURIComponent(noteId)}/link-related`, {}, { headers: await authHeaders() })).data,
   uploadVaultAsset: async (file) => {
     const form = new FormData()
     form.append('file', file)

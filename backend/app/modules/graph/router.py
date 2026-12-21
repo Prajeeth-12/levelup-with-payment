@@ -16,4 +16,5 @@ async def get_knowledge_graph(
     skills = uow.skills.list_with_details(user.uid) if mode in ("all", "skills") else []
     roadmaps = uow.roadmaps.list_with_phases(user.uid) if mode in ("all", "skills") else []
     notes = uow.vault.list_by_user(user.uid) if mode in ("all", "vault") else []
-    return GraphBuilder.build(skills=skills, roadmaps=roadmaps, notes=notes, mode=mode)
+    tasks = uow.tasks.list_by_user(user.uid) if mode in ("all", "vault") else []
+    return GraphBuilder.build(skills=skills, roadmaps=roadmaps, notes=notes, tasks=tasks, mode=mode)

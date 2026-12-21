@@ -29,6 +29,7 @@ AGENT_TOOLS = [
                     "priority": {"type": "string", "enum": ["HIGH", "MEDIUM", "LOW"], "description": "Task priority"},
                     "status": {"type": "string", "enum": ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"], "description": "Initial status"},
                     "deadline": {"type": "string", "description": "Deadline in YYYY-MM-DDTHH:MM:SS format, or null"},
+                    "estimated_minutes": {"type": "integer", "minimum": 5, "maximum": 1440, "description": "Estimated study duration (ETD) in minutes, e.g. 60 or 90"},
                     "notes": {"type": "string", "description": "Optional notes"},
                 },
                 "required": ["title"],
@@ -185,6 +186,7 @@ def _tool_call_to_action(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
                 "priority": args.get("priority", "MEDIUM"),
                 "status": args.get("status", "NOT_STARTED"),
                 "deadline": args.get("deadline"),
+                "estimated_minutes": args.get("estimated_minutes"),
                 "notes": args.get("notes", ""),
             },
         }
