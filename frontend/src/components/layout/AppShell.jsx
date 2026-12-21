@@ -205,7 +205,7 @@ export const AppShell = ({ children }) => {
 
       {/* ── Main Layout Column ───────────────────────────────────────────── */}
       <div
-        className="flex flex-col flex-1 min-h-screen"
+        className="flex flex-col flex-1 min-w-0 min-h-screen"
         style={{
           marginLeft: collapsed
             ? 'var(--sidebar-collapsed-w)'
@@ -285,7 +285,7 @@ export const AppShell = ({ children }) => {
         </header>
 
         {/* Page Content Container */}
-        <main className="flex-1 pb-20 md:pb-8">
+        <main className="flex-1 min-w-0 pb-20 md:pb-8">
           {children}
         </main>
       </div>
