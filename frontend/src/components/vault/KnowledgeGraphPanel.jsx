@@ -315,8 +315,25 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       a.download = 'levelup-vault.zip'
       a.click()
       URL.revokeObjectURL(url)
+      toast?.success?.('Exported full Knowledge Base (.zip)')
     } catch {
       toast?.error?.('Export failed')
+    }
+  }
+
+  const handleExportGraphJson = async () => {
+    try {
+      const fullGraph = await v1Api.getGraph('all')
+      const blob = new Blob([JSON.stringify(fullGraph, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'levelup-knowledge-graph.json'
+      a.click()
+      URL.revokeObjectURL(url)
+      toast?.success?.('Exported graph data (.json)')
+    } catch {
+      toast?.error?.('Graph export failed')
     }
   }
 
@@ -400,7 +417,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 card-surface px-3.5 py-2.5">
+      <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 card-surface px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex p-1 rounded-2xl bg-secondary/90 border border-border gap-1">
             <button
@@ -461,19 +478,28 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
             <Plus className="w-3.5 h-3.5" /> New Note
           </button>
 
+          <button
+            type="button"
+            onClick={handleExportZip}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary/70 hover:bg-secondary border border-border text-foreground transition-colors"
+            title="Export whole Knowledge Base (notes, assets, skills, tasks & graph JSON)"
+          >
+            <Download className="w-3.5 h-3.5 text-orange-500" /> Export
+          </button>
+
           <div className="relative" ref={moreRef}>
             <button
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               className="p-2 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
-              title="Templates, folder sync & export"
+              title="Templates, import & export"
               aria-label="More vault actions"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
 
             {moreOpen && (
-              <div className="absolute right-0 mt-1.5 w-52 rounded-2xl bg-card border border-border shadow-xl p-1.5 z-30 space-y-0.5 text-xs">
+              <div className="absolute right-0 mt-1.5 w-56 rounded-2xl bg-card border border-border shadow-xl p-1.5 z-50 space-y-0.5 text-xs">
                 <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                   Quick Templates
                 </div>
@@ -488,20 +514,30 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                   </button>
                 ))}
                 <div className="h-px bg-border my-1" />
+                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Import &amp; Export
+                </div>
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => { setMoreOpen(false); fileInputRef.current?.click() }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
                 >
-                  <FolderUp className="w-3.5 h-3.5 text-orange-500" /> Sync .md Folder
+                  <FolderUp className="w-3.5 h-3.5 text-orange-500" /> Import .md Folder
                 </button>
                 <button
                   type="button"
                   onClick={() => { setMoreOpen(false); handleExportZip() }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5 text-muted-foreground" /> Export .zip
+                  <Download className="w-3.5 h-3.5 text-indigo-500" /> Export Whole Base (.zip)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMoreOpen(false); handleExportGraphJson() }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 text-muted-foreground" /> Export Graph (.json)
                 </button>
               </div>
             )}

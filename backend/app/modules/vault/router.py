@@ -1,4 +1,5 @@
 import io
+import json
 import re
 import uuid
 import zipfile
@@ -12,6 +13,7 @@ from app.core.database import UnitOfWork, get_uow
 from app.core.security import AuthUser, get_current_user
 from app.domain.enums import PriorityLevel
 from app.domain.models import Task, VaultNote
+from app.modules.graph.builder import GraphBuilder
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
 from app.services.llm_client import ask_ai
 
@@ -72,19 +74,49 @@ async def export_vault_bundle(
     store: BlobStore = Depends(get_blob_store),
 ):
     notes = uow.vault.list_by_user(user.uid)
-    active_rm = uow.roadmaps.get_active(user.uid)
+    skills = uow.skills.list_with_details(user.uid)
+    roadmaps = uow.roadmaps.list_with_phases(user.uid)
+    tasks = uow.tasks.list_by_user(user.uid)
+    active_rm = next((r for r in roadmaps if r.is_active), None)
+
+    asset_re = re.compile(r"/api/v1/vault/assets/([a-zA-Z0-9._-]+)/([a-zA-Z0-9._-]+)")
+    seen_assets: set[str] = set()
+
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
         for note in notes:
             raw = store.get_object(note.s3_key)
             text_data = raw.decode("utf-8") if raw is not None else f"# {note.title}\n\n{note.content_excerpt}\n"
             zf.writestr(note.file_path, text_data)
+            for owner_uid, fname in asset_re.findall(text_data):
+                if owner_uid == user.uid and fname not in seen_assets:
+                    asset_bytes = store.get_object(f"vault/{owner_uid}/assets/{fname}")
+                    if asset_bytes is not None:
+                        zf.writestr(f"assets/{fname}", asset_bytes)
+                        seen_assets.add(fname)
+
         if active_rm:
             lines = [f"# {active_rm.title}", ""]
             for p in active_rm.phases or []:
                 mark = "x" if p.status.value == "COMPLETED" else " "
                 lines.append(f"- [{mark}] {p.title} ({p.estimated_hours}h)")
             zf.writestr("LevelUP/Active_Roadmap.md", "\n".join(lines) + "\n")
+
+        summary_lines = ["# Skills & Study Tasks", "", "## Tracked Skills"]
+        for us in skills:
+            sname = us.skill.name if us.skill else us.id
+            summary_lines.append(f"- **{sname}** — {us.progress}% ({us.status.value})")
+        summary_lines.extend(["", "## Study Tasks"])
+        for t in tasks:
+            mark = "x" if t.status.value == "COMPLETED" else " "
+            etd = f" ({t.estimated_minutes}m)" if t.estimated_minutes else ""
+            folder = f" -> `{t.vault_folder}`" if t.vault_folder else ""
+            summary_lines.append(f"- [{mark}] {t.title}{etd}{folder}")
+        zf.writestr("LevelUP/Skills_And_Tasks.md", "\n".join(summary_lines) + "\n")
+
+        graph_payload = GraphBuilder.build(skills=skills, roadmaps=roadmaps, notes=notes, tasks=tasks, mode="all")
+        zf.writestr("LevelUP/knowledge-graph.json", json.dumps(graph_payload, indent=2))
+
     buf.seek(0)
     return StreamingResponse(
         buf,
