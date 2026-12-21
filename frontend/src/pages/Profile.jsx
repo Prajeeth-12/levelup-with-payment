@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getEffectiveUser, getEffectiveIdToken } from '../firebase';
 import { exportUserData } from '../services/api';
+import { v1Api } from '../services/v1Api';
 import { useToast } from '../contexts/ToastContext';
 import axios from 'axios';
 import { AppShell } from '../components/layout/AppShell';
@@ -34,7 +35,10 @@ import {
   Radio,
   Palette,
   Code2,
-  Compass
+  Compass,
+  Download,
+  FolderUp,
+  Network
 } from 'lucide-react';
 
 const EDUCATION_LEVELS = [
@@ -129,6 +133,8 @@ const Profile = () => {
   const [customInterest, setCustomInterest] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const vaultFolderInputRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -306,6 +312,61 @@ const Profile = () => {
     }
   };
 
+  const handleExportVaultZip = async () => {
+    setVaultBusy(true);
+    try {
+      const blob = await v1Api.exportVaultZip();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'levelup-vault.zip';
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success('Exported full Knowledge Base (.zip)');
+    } catch {
+      toast.error('Failed to export Knowledge Base');
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const handleExportGraphJson = async () => {
+    setVaultBusy(true);
+    try {
+      const fullGraph = await v1Api.getGraph('all');
+      const blob = new Blob([JSON.stringify(fullGraph, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'levelup-knowledge-graph.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success('Exported Knowledge Graph (.json)');
+    } catch {
+      toast.error('Failed to export Knowledge Graph');
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
+  const handleImportMdFolder = async (e) => {
+    const files = Array.from(e.target.files || []).filter((f) => f.name.endsWith('.md'));
+    if (!files.length) return;
+    setVaultBusy(true);
+    try {
+      const payload = await Promise.all(
+        files.map(async (f) => ({ file_path: f.webkitRelativePath || f.name, content: await f.text() }))
+      );
+      const res = await v1Api.syncVaultFiles(payload, false);
+      toast.success(`Imported vault: +${res.added} added, ${res.updated} updated`);
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Vault import failed');
+    } finally {
+      setVaultBusy(false);
+      e.target.value = '';
+    }
+  };
+
   return (
     <AppShell>
       <div className="page-container">
@@ -340,32 +401,57 @@ const Profile = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
           <div className="card-surface p-6 flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-foreground">Portable Data Export (JSON)</h3>
+              <h3 className="text-base font-bold text-foreground">Knowledge Base Backup &amp; Sync</h3>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                Download your tracked categories, skills, subskills, and Kanban tasks in portable JSON format.
+                Export your entire Knowledge Graph Base (Markdown notes, uploaded images, roadmap, skills, and graph JSON) or import a local `.md` folder.
               </p>
             </div>
-            <div className="pt-2 flex justify-start">
-              <Button type="button" onClick={handleExport} disabled={exporting} className="bg-orange-600 hover:bg-orange-700 text-white rounded-xl">
-                {exporting ? 'Exporting...' : 'Download JSON'}
+            <input
+              ref={vaultFolderInputRef}
+              id="account-vault-folder-upload"
+              type="file"
+              multiple
+              accept=".md"
+              webkitdirectory=""
+              className="hidden"
+              onChange={handleImportMdFolder}
+            />
+            <div className="pt-2 flex flex-wrap gap-2">
+              <Button type="button" onClick={handleExportVaultZip} disabled={vaultBusy} className="bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs">
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                {vaultBusy ? 'Working...' : 'Export Whole Base (.zip)'}
+              </Button>
+              <Button type="button" variant="outline" onClick={handleExportGraphJson} disabled={vaultBusy} className="rounded-xl border-border text-xs">
+                <Network className="w-3.5 h-3.5 mr-1.5 text-indigo-500" />
+                Export Graph (.json)
+              </Button>
+              <Button type="button" variant="outline" onClick={() => vaultFolderInputRef.current?.click()} disabled={vaultBusy} className="rounded-xl border-border text-xs">
+                <FolderUp className="w-3.5 h-3.5 mr-1.5 text-orange-500" />
+                Import .md Folder
               </Button>
             </div>
           </div>
 
           <div className="card-surface p-6 flex flex-col justify-between gap-4">
             <div className="space-y-1.5">
-              <h3 className="text-base font-bold text-foreground">Workspace Profile Status</h3>
+              <h3 className="text-base font-bold text-foreground">Skills &amp; Tasks Export + Account</h3>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 Signed in as <span className="font-semibold text-foreground">{getEffectiveUser()?.email || 'dev@levelup.local'}</span>. Your skills, roadmap plans, and Cloud Vault stay synced across pages.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="px-3 py-1 rounded-full bg-secondary border border-border font-semibold text-foreground">
-                {formData.skills.length} Skills Selected
-              </span>
-              <span className="px-3 py-1 rounded-full bg-secondary border border-border font-semibold text-foreground">
-                {formData.interests.length} Interests
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="px-3 py-1 rounded-full bg-secondary border border-border font-semibold text-foreground">
+                  {formData.skills.length} Skills Selected
+                </span>
+                <span className="px-3 py-1 rounded-full bg-secondary border border-border font-semibold text-foreground">
+                  {formData.interests.length} Interests
+                </span>
+              </div>
+              <Button type="button" variant="outline" onClick={handleExport} disabled={exporting} className="rounded-xl border-border text-xs">
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                {exporting ? 'Exporting...' : 'Export Skills/Tasks (.json)'}
+              </Button>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Download, FileText, FolderUp, MoreVertical, Network, Plus } from 'lucide-react'
+import { FileText, MoreVertical, Network, Plus } from 'lucide-react'
 import { v1Api } from '../../services/v1Api'
 import { resolveAssetUrl } from '../../services/httpClient'
 import { useToast } from '../../contexts/ToastContext'
@@ -52,7 +52,6 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const { theme } = useTheme()
   const containerRef = useRef(null)
   const fgRef = useRef(null)
-  const fileInputRef = useRef(null)
   const imageUploadRef = useRef(null)
   const editorRef = useRef(null)
   const moreRef = useRef(null)
@@ -257,22 +256,14 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     setEditorView('split')
   }
 
-  const handleFolderUpload = async (e) => {
-    const files = Array.from(e.target.files || []).filter((f) => f.name.endsWith('.md'))
-    if (!files.length) return
-    setBusy(true)
+  const handleExtractTasks = async () => {
+    if (!activeNote?.id) return
     try {
-      const payload = await Promise.all(
-        files.map(async (f) => ({ file_path: f.webkitRelativePath || f.name, content: await f.text() }))
-      )
-      const res = await v1Api.syncVaultFiles(payload, false)
-      toast?.success?.(`Synced vault: +${res.added} added, ${res.updated} updated`)
-      await loadData(graphMode)
-    } catch (err) {
-      toast?.error?.(err?.response?.data?.detail || 'Vault sync failed')
-    } finally {
-      setBusy(false)
-      e.target.value = ''
+      const res = await v1Api.extractNoteTasks(activeNote.id)
+      toast?.success?.(`Added ${res.created_count} task(s) to Kanban`)
+      if (refreshTasks) await refreshTasks()
+    } catch {
+      toast?.error?.('Failed to extract tasks')
     }
   }
 
@@ -292,48 +283,6 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       toast?.error?.('Could not link related notes')
     } finally {
       setBusy(false)
-    }
-  }
-
-  const handleExtractTasks = async () => {
-    if (!activeNote?.id) return
-    try {
-      const res = await v1Api.extractNoteTasks(activeNote.id)
-      toast?.success?.(`Added ${res.created_count} task(s) to Kanban`)
-      if (refreshTasks) await refreshTasks()
-    } catch {
-      toast?.error?.('Failed to extract tasks')
-    }
-  }
-
-  const handleExportZip = async () => {
-    try {
-      const blob = await v1Api.exportVaultZip()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'levelup-vault.zip'
-      a.click()
-      URL.revokeObjectURL(url)
-      toast?.success?.('Exported full Knowledge Base (.zip)')
-    } catch {
-      toast?.error?.('Export failed')
-    }
-  }
-
-  const handleExportGraphJson = async () => {
-    try {
-      const fullGraph = await v1Api.getGraph('all')
-      const blob = new Blob([JSON.stringify(fullGraph, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'levelup-knowledge-graph.json'
-      a.click()
-      URL.revokeObjectURL(url)
-      toast?.success?.('Exported graph data (.json)')
-    } catch {
-      toast?.error?.('Graph export failed')
     }
   }
 
@@ -458,18 +407,6 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
         </div>
 
         <div className="flex items-center gap-2">
-          <input
-            ref={fileInputRef}
-            id="vault-folder-upload"
-            name="vault-folder-upload"
-            aria-label="Sync Obsidian markdown folder"
-            type="file"
-            multiple
-            accept=".md"
-            webkitdirectory=""
-            className="hidden"
-            onChange={handleFolderUpload}
-          />
           <button
             type="button"
             onClick={() => startNewNote()}
@@ -478,28 +415,19 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
             <Plus className="w-3.5 h-3.5" /> New Note
           </button>
 
-          <button
-            type="button"
-            onClick={handleExportZip}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-secondary/70 hover:bg-secondary border border-border text-foreground transition-colors"
-            title="Export whole Knowledge Base (notes, assets, skills, tasks & graph JSON)"
-          >
-            <Download className="w-3.5 h-3.5 text-orange-500" /> Export
-          </button>
-
           <div className="relative" ref={moreRef}>
             <button
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               className="p-2 rounded-xl bg-secondary/70 hover:bg-secondary border border-border text-muted-foreground hover:text-foreground transition-colors"
-              title="Templates, import & export"
-              aria-label="More vault actions"
+              title="Quick templates"
+              aria-label="Quick templates"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
 
             {moreOpen && (
-              <div className="absolute right-0 mt-1.5 w-56 rounded-2xl bg-card border border-border shadow-xl p-1.5 z-50 space-y-0.5 text-xs">
+              <div className="absolute right-0 mt-1.5 w-48 rounded-2xl bg-card border border-border shadow-xl p-1.5 z-50 space-y-0.5 text-xs">
                 <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                   Quick Templates
                 </div>
@@ -513,32 +441,6 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                     + {tpl.label}
                   </button>
                 ))}
-                <div className="h-px bg-border my-1" />
-                <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Import &amp; Export
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => { setMoreOpen(false); fileInputRef.current?.click() }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
-                >
-                  <FolderUp className="w-3.5 h-3.5 text-orange-500" /> Import .md Folder
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setMoreOpen(false); handleExportZip() }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5 text-indigo-500" /> Export Whole Base (.zip)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setMoreOpen(false); handleExportGraphJson() }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl hover:bg-secondary font-medium text-foreground transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5 text-muted-foreground" /> Export Graph (.json)
-                </button>
               </div>
             )}
           </div>
