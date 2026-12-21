@@ -15,6 +15,7 @@ from app.modules.ai_coach.router import router as v1_ai_coach_router, chat_histo
 from app.modules.billing.router import router as v1_billing_router
 from app.modules.goals.router import router as v1_goals_router
 from app.modules.graph.router import router as v1_graph_router
+from app.modules.mcp import create_mcp_asgi_app, mcp_server, router as v1_mcp_router
 from app.modules.portfolio.router import router as v1_portfolio_router
 from app.modules.profiles.router import router as v1_profiles_router
 from app.modules.roadmaps.router import router as v1_roadmaps_router
@@ -47,7 +48,8 @@ async def lifespan(app: FastAPI):
     await init_db(engine)
     await seed_default_plans(SessionLocal)
     logger.info("DBMS + Firebase initialized, %s is ready (%s)", settings.PROJECT_NAME, settings.ENV)
-    yield
+    async with mcp_server.session_manager.run():
+        yield
     logger.info("Shutting down %s", settings.PROJECT_NAME)
 
 app = FastAPI(
@@ -111,13 +113,13 @@ app.include_router(v1_chat_history_router)
 app.include_router(v1_portfolio_router)
 app.include_router(v1_vault_router)
 app.include_router(v1_graph_router)
+app.include_router(v1_mcp_router)
 app.include_router(career_router)
 app.include_router(students_router)
 app.include_router(progress_router)
 app.include_router(gap_analyzer_router)
 app.include_router(ai_router)
 app.include_router(recommender_router)
-
 
 @app.get("/")
 def root():
@@ -127,3 +129,7 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "healthy"}
+
+
+# Mount stateless Streamable HTTP MCP endpoint (/mcp) AFTER FastAPI routes
+app.mount("/", create_mcp_asgi_app())

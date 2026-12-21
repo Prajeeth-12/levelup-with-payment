@@ -38,7 +38,10 @@ import {
   Compass,
   Download,
   FolderUp,
-  Network
+  KeyRound,
+  Network,
+  Copy,
+  Trash2
 } from 'lucide-react';
 
 const EDUCATION_LEVELS = [
@@ -135,6 +138,10 @@ const Profile = () => {
   const [exporting, setExporting] = useState(false);
   const [vaultBusy, setVaultBusy] = useState(false);
   const vaultFolderInputRef = useRef(null);
+  const [mcpInfo, setMcpInfo] = useState({ mcp_url: '', keys: [] });
+  const [mcpKeyName, setMcpKeyName] = useState('Google / Gemini MCP');
+  const [newMcpToken, setNewMcpToken] = useState('');
+  const [mcpBusy, setMcpBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -144,7 +151,42 @@ const Profile = () => {
 
   useEffect(() => {
     loadProfile();
+    loadMcpKeys();
   }, []);
+
+  const loadMcpKeys = async () => {
+    try {
+      const res = await v1Api.listMcpKeys();
+      setMcpInfo({ mcp_url: res?.mcp_url || `${window.location.origin}/mcp`, keys: res?.keys || [] });
+    } catch {}
+  };
+
+  const handleCreateMcpKey = async () => {
+    setMcpBusy(true);
+    try {
+      const res = await v1Api.createMcpKey(mcpKeyName.trim() || 'Google / Gemini MCP');
+      setNewMcpToken(res.token || '');
+      setMcpInfo((prev) => ({
+        mcp_url: res.mcp_url || prev.mcp_url,
+        keys: [res, ...(prev.keys || [])],
+      }));
+      toast.success('Generated custom MCP key');
+    } catch {
+      toast.error('Failed to generate MCP key');
+    } finally {
+      setMcpBusy(false);
+    }
+  };
+
+  const handleRevokeMcpKey = async (id) => {
+    try {
+      await v1Api.revokeMcpKey(id);
+      setMcpInfo((prev) => ({ ...prev, keys: prev.keys.filter((k) => k.id !== id) }));
+      toast.success('Revoked MCP key');
+    } catch {
+      toast.error('Failed to revoke key');
+    }
+  };
 
   const loadProfile = async () => {
     try {
@@ -453,6 +495,92 @@ const Profile = () => {
                 {exporting ? 'Exporting...' : 'Export Skills/Tasks (.json)'}
               </Button>
             </div>
+          </div>
+
+          <div className="lg:col-span-2 card-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-orange-500" /> Custom MCP Server (Google Gemini / Antigravity / ADK)
+                </h3>
+                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                  Connect Google Gemini CLI, Antigravity, or Google ADK agents directly to your Cloud Vault, Study Folders, Tasks, and Knowledge Graph.
+                </p>
+              </div>
+              {mcpInfo.mcp_url && (
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard?.writeText(mcpInfo.mcp_url); toast.success('Copied MCP endpoint URL'); }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary border border-border text-xs font-mono text-foreground hover:bg-secondary/80"
+                  title="Copy MCP URL"
+                >
+                  <span>{mcpInfo.mcp_url}</span>
+                  <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                value={mcpKeyName}
+                onChange={(e) => setMcpKeyName(e.target.value)}
+                placeholder="Client label (e.g. Gemini CLI)"
+                className="max-w-xs bg-background border-border text-xs h-9"
+              />
+              <Button type="button" onClick={handleCreateMcpKey} disabled={mcpBusy} className="bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs h-9">
+                <KeyRound className="w-3.5 h-3.5 mr-1.5" />
+                {mcpBusy ? 'Generating...' : 'Generate MCP Key'}
+              </Button>
+            </div>
+
+            {newMcpToken && (
+              <div className="p-3.5 rounded-2xl bg-secondary/70 border border-orange-500/40 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-foreground">Copy your new Bearer Token (shown once):</span>
+                  <button
+                    type="button"
+                    onClick={() => { navigator.clipboard?.writeText(newMcpToken); toast.success('Token copied'); }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-600 text-white font-semibold"
+                  >
+                    <Copy className="w-3 h-3" /> Copy Token
+                  </button>
+                </div>
+                <pre className="p-2.5 rounded-xl bg-card border border-border font-mono text-[11px] overflow-x-auto text-foreground">
+{JSON.stringify({
+  mcpServers: {
+    levelup: {
+      httpUrl: mcpInfo.mcp_url || 'http://127.0.0.1:8000/mcp',
+      headers: { Authorization: `Bearer ${newMcpToken}` },
+    },
+  },
+}, null, 2)}
+                </pre>
+              </div>
+            )}
+
+            {mcpInfo.keys?.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Active MCP Keys</span>
+                <div className="divide-y divide-border rounded-2xl border border-border bg-secondary/20">
+                  {mcpInfo.keys.map((k) => (
+                    <div key={k.id} className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="font-semibold text-foreground truncate">{k.name}</span>
+                        <span className="font-mono text-muted-foreground">{k.key_prefix}…</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRevokeMcpKey(k.id)}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                        title="Revoke MCP key"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (

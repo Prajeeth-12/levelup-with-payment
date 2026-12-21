@@ -13,6 +13,7 @@ firebase-admin
 httptools
 python-multipart
 slowapi            # Rate limiting for FastAPI endpoints
+mcp>=2.0.0         # Custom MCP server (Streamable HTTP & stdio)
 # ── Skill Gap Analyzer dependencies ──────────────────────
 PyMuPDF           # PDF in-memory parsing  (fitz)
 python-docx       # DOCX in-memory parsing

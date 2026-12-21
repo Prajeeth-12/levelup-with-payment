@@ -111,4 +111,12 @@ export const v1Api = {
     (await v1Client.get('/api/v1/chat/history', { headers: await authHeaders() })).data,
   saveChatHistory: async (messages) =>
     (await v1Client.put('/api/v1/chat/history', { messages }, { headers: await authHeaders() })).data,
+
+  // Custom MCP API Keys (Google / Gemini / Antigravity)
+  listMcpKeys: async () =>
+    (await v1Client.get('/api/v1/mcp/keys', { headers: await authHeaders() })).data,
+  createMcpKey: async (name) =>
+    (await v1Client.post('/api/v1/mcp/keys', { name }, { headers: await authHeaders() })).data,
+  revokeMcpKey: async (id) =>
+    (await v1Client.delete(`/api/v1/mcp/keys/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
 }
