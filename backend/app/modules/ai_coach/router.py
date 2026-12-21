@@ -1,3 +1,6 @@
+import json
+from typing import Any, Dict, List
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
@@ -8,6 +11,7 @@ from app.core.quotas import QuotaGuard
 from app.core.security import AuthUser, get_current_user
 
 router = APIRouter(prefix="/api/v1/ai-coach", tags=["AI Coach (Pro)"])
+chat_history_router = APIRouter(prefix="/api/v1/chat", tags=["AI Chat History"])
 
 
 class DiagnosticQuizIn(BaseModel):
@@ -127,3 +131,48 @@ async def consume_gap_quota(
     used = await QuotaGuard.consume_monthly_quota(uow, user.uid, "gap_analysis")
     await uow.commit()
     return {"allowed": True, "used_count": used}
+
+
+class ChatHistoryPayload(BaseModel):
+    messages: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+def _chat_history_key(user_id: str) -> str:
+    return f"chat/{user_id}/history.json"
+
+
+@chat_history_router.get("/history")
+async def get_chat_history(
+    user: AuthUser = Depends(get_current_user),
+    store: BlobStore = Depends(get_blob_store),
+):
+    raw = store.get_object(_chat_history_key(user.uid))
+    if not raw:
+        return {"messages": []}
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+        return {"messages": parsed if isinstance(parsed, list) else []}
+    except Exception:
+        return {"messages": []}
+
+
+@chat_history_router.put("/history")
+async def put_chat_history(
+    body: ChatHistoryPayload,
+    user: AuthUser = Depends(get_current_user),
+    store: BlobStore = Depends(get_blob_store),
+):
+    trimmed = [
+        {
+            "id": m.get("id"),
+            "role": m.get("role", "user"),
+            "content": m.get("content", ""),
+            "suggestedFollowUps": m.get("suggestedFollowUps") or [],
+            "pendingActions": m.get("pendingActions") or [],
+            "actionsExecuted": m.get("actionsExecuted") or [],
+        }
+        for m in (body.messages or [])[-40:]
+        if isinstance(m, dict)
+    ]
+    store.put_object(_chat_history_key(user.uid), json.dumps(trimmed).encode("utf-8"))
+    return {"saved": len(trimmed)}

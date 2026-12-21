@@ -121,3 +121,27 @@ def test_build_llm_messages_strips_images_when_text_only_and_serializes_tools():
     assert serialized["role"] == "assistant"
     assert serialized["content"] == ""
     assert serialized["tool_calls"][0]["function"]["name"] == "create_task"
+
+
+@pytest.mark.asyncio
+async def test_chat_history_roundtrip_and_db_context_hydration(chat_client):
+    r_put = await chat_client.put(
+        "/api/v1/chat/history",
+        json={"messages": [{"id": "m1", "role": "user", "content": "Review SQL joins"}]},
+    )
+    assert r_put.status_code == 200
+    assert r_put.json()["saved"] == 1
+
+    r_get = await chat_client.get("/api/v1/chat/history")
+    assert r_get.status_code == 200
+    assert r_get.json()["messages"][0]["content"] == "Review SQL joins"
+
+    # Hydrate DB task even when frontend passes empty context.tasks
+    r_task = await chat_client.post("/api/v1/tasks", json={"title": "Review DB Indexing", "priority": "HIGH", "status": "TODO"})
+    assert r_task.status_code == 201
+    r_chat = await chat_client.post(
+        "/ai/chat",
+        json={"messages": [{"role": "user", "content": "Summarize this page"}], "context": {"includePageContext": True}},
+    )
+    assert r_chat.status_code == 200
+    assert "Review DB Indexing" in r_chat.json()["reply"]

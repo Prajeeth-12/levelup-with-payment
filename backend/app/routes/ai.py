@@ -135,6 +135,38 @@ def _enrich_chat_context(
         ctx.pop('currentPage', None)
         return ctx
 
+    if user_id:
+        if not ctx.get('trackedSkills'):
+            try:
+                user_skills = uow.skills.list_with_details(user_id)
+                if user_skills:
+                    ctx['trackedSkills'] = [
+                        {
+                            'id': us.id,
+                            'name': us.skill.name if us.skill else us.id,
+                            'progress': us.progress,
+                            'status': us.status.value if hasattr(us.status, 'value') else str(us.status),
+                        }
+                        for us in user_skills[:12]
+                    ]
+            except Exception:
+                pass
+        if not ctx.get('tasks'):
+            try:
+                db_tasks = uow.tasks.list_by_user(user_id)
+                if db_tasks:
+                    ctx['tasks'] = [
+                        {
+                            'id': t.id,
+                            'title': t.title,
+                            'priority': t.priority.value if hasattr(t.priority, 'value') else str(t.priority),
+                            'status': t.status.value if hasattr(t.status, 'value') else str(t.status),
+                        }
+                        for t in db_tasks[:15]
+                    ]
+            except Exception:
+                pass
+
     if user_id and not ctx.get('vaultNotes'):
         last_query = ''
         for msg in reversed(messages):

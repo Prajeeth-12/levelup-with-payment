@@ -1,34 +1,11 @@
 import axios from 'axios'
-import { auth, getEffectiveIdToken } from '../firebase'
-
-const getBaseUrl = () => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://localhost:8000'
-  }
-  return 'https://levelup-new-backend.onrender.com'
-}
+import { getApiBaseUrl, getAuthHeaders } from './httpClient'
 
 const client = axios.create({
-  baseURL: getBaseUrl(),
+  baseURL: getApiBaseUrl(),
 })
 
-
-const withAuth = async () => {
-  try {
-    const token = await getEffectiveIdToken()
-    if (token) {
-      return {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    }
-  } catch (e) {
-    console.warn('Could not fetch token:', e)
-  }
-  return { headers: {} }
-}
+const withAuth = async () => ({ headers: await getAuthHeaders() })
 
 const post = async (path, payload) => {
   const config = await withAuth()
@@ -49,12 +26,8 @@ export const sendChatMessage = (payload) => post('/ai/chat', payload)
 export const autoOrganizeTasks = (payload) => post('/ai/auto-organize-tasks', payload)
 
 export const streamChatMessage = async (payload, { onToken, onToolCall, onDone, onError }) => {
-  const baseUrl = getBaseUrl()
-  let headers = { 'Content-Type': 'application/json' }
-  try {
-    const token = await getEffectiveIdToken()
-    if (token) headers['Authorization'] = `Bearer ${token}`
-  } catch {}
+  const baseUrl = getApiBaseUrl()
+  const headers = { 'Content-Type': 'application/json', ...(await getAuthHeaders()) }
 
   try {
     const res = await fetch(`${baseUrl}/ai/chat/stream`, {

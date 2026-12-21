@@ -1,22 +1,11 @@
 import axios from 'axios'
-import { getEffectiveIdToken } from '../firebase'
-
-const getBaseUrl = () => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://localhost:8000'
-  }
-  return ''
-}
+import { getApiBaseUrl, getAuthHeaders } from './httpClient'
 
 export const v1Client = axios.create({
-  baseURL: getBaseUrl(),
+  baseURL: getApiBaseUrl(),
 })
 
-const authHeaders = async () => {
-  const token = await getEffectiveIdToken()
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
+const authHeaders = getAuthHeaders
 
 export const v1Api = {
   getPlans: async () => (await v1Client.get('/api/v1/billing/plans')).data,
@@ -66,4 +55,10 @@ export const v1Api = {
         responseType: 'blob',
       })
     ).data,
+
+  // Cloud Chat History (BlobStore-backed)
+  getChatHistory: async () =>
+    (await v1Client.get('/api/v1/chat/history', { headers: await authHeaders() })).data,
+  saveChatHistory: async (messages) =>
+    (await v1Client.put('/api/v1/chat/history', { messages }, { headers: await authHeaders() })).data,
 }

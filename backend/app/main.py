@@ -11,7 +11,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
 from app.core.database import SessionLocal, engine, init_db, seed_default_plans
-from app.modules.ai_coach.router import router as v1_ai_coach_router
+from app.modules.ai_coach.router import router as v1_ai_coach_router, chat_history_router as v1_chat_history_router
 from app.modules.billing.router import router as v1_billing_router
 from app.modules.goals.router import router as v1_goals_router
 from app.modules.graph.router import router as v1_graph_router
@@ -107,6 +107,7 @@ app.include_router(v1_goals_router)
 app.include_router(v1_roadmaps_router)
 app.include_router(v1_billing_router)
 app.include_router(v1_ai_coach_router)
+app.include_router(v1_chat_history_router)
 app.include_router(v1_portfolio_router)
 app.include_router(v1_vault_router)
 app.include_router(v1_graph_router)

@@ -125,8 +125,10 @@ const TaskSlideOver = ({
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {/* Title */}
           <div>
-            <label className="label-base">Task Title *</label>
+            <label htmlFor="task-title-input" className="label-base">Task Title *</label>
             <input
+              id="task-title-input"
+              name="title"
               autoFocus
               className="input-base text-sm font-medium"
               placeholder="e.g. Build authentication endpoints, Study design patterns..."
@@ -198,8 +200,10 @@ const TaskSlideOver = ({
             <label className="label-base">Deadline & Target Time (Optional)</label>
             <div className="grid grid-cols-2 gap-3 mt-1">
               <div>
-                <span className="text-[10px] text-gray-500 mb-1 block">Due Date</span>
+                <label htmlFor="task-due-date" className="text-[10px] text-gray-500 mb-1 block">Due Date</label>
                 <input
+                  id="task-due-date"
+                  name="dueDate"
                   type="date"
                   className="input-base"
                   value={dueDate}
@@ -208,8 +212,10 @@ const TaskSlideOver = ({
                 />
               </div>
               <div>
-                <span className="text-[10px] text-gray-500 mb-1 block">Target Time</span>
+                <label htmlFor="task-due-time" className="text-[10px] text-gray-500 mb-1 block">Target Time</label>
                 <input
+                  id="task-due-time"
+                  name="dueTime"
                   type="time"
                   className="input-base"
                   value={dueTime}
@@ -221,11 +227,13 @@ const TaskSlideOver = ({
 
           {/* Optional Skill Link */}
           <div>
-            <label className="label-base flex items-center justify-between">
+            <label htmlFor="task-skill-select" className="label-base flex items-center justify-between">
               <span>Link to Skill (Optional)</span>
               <span className="text-[10px] text-gray-400">Can be a standalone task</span>
             </label>
             <select
+              id="task-skill-select"
+              name="skillId"
               className="input-base mt-1"
               value={form.skillId || ''}
               onChange={(e) => onChange('skillId', e.target.value)}
@@ -241,8 +249,10 @@ const TaskSlideOver = ({
 
           {/* Notes */}
           <div>
-            <label className="label-base">Notes & Details</label>
+            <label htmlFor="task-notes-input" className="label-base">Notes & Details</label>
             <textarea
+              id="task-notes-input"
+              name="notes"
               rows={3}
               className="input-base resize-none mt-1 text-xs"
               placeholder="Key sub-steps, reference links, or notes..."
@@ -481,6 +491,9 @@ export const Tasks = () => {
             <div className="relative flex-1 w-full">
               <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
+                id="task-search-input"
+                name="taskSearch"
+                aria-label="Search tasks"
                 type="text"
                 placeholder="Search tasks by title, notes, or linked skill..."
                 value={searchQuery}

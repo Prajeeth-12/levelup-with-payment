@@ -10,9 +10,8 @@ import { useTasks } from '../../contexts/TaskContext'
 import { useSkills } from '../../contexts/SkillContext'
 import { useRoadmap } from '../../contexts/RoadmapContext'
 import { sendChatMessage, streamChatMessage } from '../../services/aiService'
-import { loadChatHistory, saveChatHistory } from '../../services/api'
 import { v1Api } from '../../services/v1Api'
-import { auth, getEffectiveUser } from '../../firebase'
+import { getEffectiveUser } from '../../firebase'
 import { ChatMessageRenderer } from './ChatMessageRenderer'
 
 const PAGE_META = {
@@ -143,28 +142,31 @@ export const AIChatDrawer = ({
     }
   }, [isOpen, messages])
 
-  // Load chat history (localStorage + Firestore when Firebase signed in)
+  // Load chat history (localStorage immediate + /api/v1/chat/history cloud sync)
   useEffect(() => {
     if (!isOpen || historyLoaded) return
     const uid = getEffectiveUser()?.uid
     if (!uid) { setHistoryLoaded(true); return }
 
+    let hasLocal = false
     try {
       const localRaw = localStorage.getItem(getLocalChatKey(uid))
       if (localRaw) {
         const parsed = JSON.parse(localRaw)
-        if (Array.isArray(parsed) && parsed.length > 0) setMessages(parsed)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed)
+          hasLocal = true
+        }
       }
     } catch {}
 
-    if (auth.currentUser?.uid) {
-      loadChatHistory(auth.currentUser.uid).then(saved => {
-        if (saved && saved.length > 0) setMessages(saved)
+    v1Api.getChatHistory()
+      .then((res) => {
+        const saved = res?.messages
+        if (!hasLocal && Array.isArray(saved) && saved.length > 0) setMessages(saved)
         setHistoryLoaded(true)
-      }).catch(() => setHistoryLoaded(true))
-    } else {
-      setHistoryLoaded(true)
-    }
+      })
+      .catch(() => setHistoryLoaded(true))
   }, [isOpen, historyLoaded])
 
   // Fetch Cloud Vault summaries whenever the side panel opens or route changes
@@ -175,24 +177,22 @@ export const AIChatDrawer = ({
       .catch(() => {})
   }, [isOpen, includePageContext, currentRoute])
 
-  // Save chat history cleanly (localStorage always + Firestore if authenticated)
+  // Save chat history cleanly (localStorage + /api/v1/chat/history BlobStore)
   useEffect(() => {
     if (!historyLoaded || messages.length <= 1) return
     const uid = getEffectiveUser()?.uid
     if (!uid) return
     const timer = setTimeout(() => {
-      try {
-        const compact = messages.slice(-40).map(m => ({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          suggestedFollowUps: m.suggestedFollowUps || [],
-          pendingActions: m.pendingActions || [],
-          actionsExecuted: m.actionsExecuted || [],
-        }))
-        localStorage.setItem(getLocalChatKey(uid), JSON.stringify(compact))
-      } catch {}
-      if (auth.currentUser?.uid) saveChatHistory(messages, auth.currentUser.uid)
+      const compact = messages.slice(-40).map(m => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        suggestedFollowUps: m.suggestedFollowUps || [],
+        pendingActions: m.pendingActions || [],
+        actionsExecuted: m.actionsExecuted || [],
+      }))
+      try { localStorage.setItem(getLocalChatKey(uid), JSON.stringify(compact)) } catch {}
+      v1Api.saveChatHistory(compact).catch(() => {})
     }, 250)
     return () => clearTimeout(timer)
   }, [messages, historyLoaded])
@@ -544,7 +544,7 @@ export const AIChatDrawer = ({
     if (uid) {
       try { localStorage.removeItem(getLocalChatKey(uid)) } catch {}
     }
-    if (auth.currentUser?.uid) saveChatHistory(freshMessages, auth.currentUser.uid)
+    v1Api.saveChatHistory(freshMessages).catch(() => {})
   }
 
   // Drag-resize handler (Antigravity-style edge resize handle)

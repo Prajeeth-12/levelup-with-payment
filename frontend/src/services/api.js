@@ -1,5 +1,6 @@
 import axios from 'axios'
-import { auth, db, getEffectiveUser, getEffectiveIdToken } from '../firebase'
+import { auth, db, getEffectiveUser, getEffectiveIdToken, isAuthBypassed } from '../firebase'
+import { getApiBaseUrl } from './httpClient'
 import {
   addDoc,
   collection,
@@ -23,13 +24,7 @@ const slugify = (value) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-const getApiUrl = () => {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL
-  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-    return 'http://localhost:8000'
-  }
-  return 'https://levelup-new-backend.onrender.com'
-}
+const getApiUrl = () => getApiBaseUrl()
 
 
 const getUserId = () => getEffectiveUser()?.uid
@@ -618,6 +613,14 @@ export const deleteGoal = async (goalId, userId) => {
 
 export const loadChatHistory = async (userId) => {
   const uid = ensureUserId(userId)
+  if (isAuthBypassed || !auth.currentUser) {
+    try {
+      const raw = localStorage.getItem(`levelup_chat_history_${uid}`)
+      return raw ? JSON.parse(raw) : []
+    } catch {
+      return []
+    }
+  }
   try {
     const ref = doc(db, 'users', uid, 'chat_history', 'messages')
     const snap = await getDoc(ref)
@@ -625,28 +628,35 @@ export const loadChatHistory = async (userId) => {
       const data = snap.data()
       return Array.isArray(data.messages) ? data.messages : []
     }
-  } catch (err) {
-    console.warn('Failed to load chat history:', err)
+  } catch {
+    // Fallback quietly when offline or unauthenticated
   }
   return []
 }
 
 export const saveChatHistory = async (messages, userId) => {
   const uid = ensureUserId(userId)
+  const trimmed = (messages || []).slice(-50).map(m => ({
+    id: m.id,
+    role: m.role,
+    content: m.content || '',
+    suggestedFollowUps: m.suggestedFollowUps || [],
+    pendingActions: [],
+    actionsExecuted: m.actionsExecuted || [],
+  }))
+  if (isAuthBypassed || !auth.currentUser) {
+    try {
+      localStorage.setItem(`levelup_chat_history_${uid}`, JSON.stringify(trimmed))
+      return true
+    } catch {
+      return false
+    }
+  }
   try {
     const ref = doc(db, 'users', uid, 'chat_history', 'messages')
-    const trimmed = (messages || []).slice(-50).map(m => ({
-      id: m.id,
-      role: m.role,
-      content: m.content || '',
-      suggestedFollowUps: m.suggestedFollowUps || [],
-      pendingActions: [],
-      actionsExecuted: m.actionsExecuted || [],
-    }))
     await setDoc(ref, { messages: trimmed, updatedAt: nowIso() })
     return true
-  } catch (err) {
-    console.warn('Failed to save chat history:', err)
+  } catch {
     return false
   }
 }
