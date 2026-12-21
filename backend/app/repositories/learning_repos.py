@@ -46,23 +46,46 @@ class SkillRepository(BaseRepository[UserSkill]):
     def list_with_details(self, user_id: str) -> list[UserSkill]:
         stmt = (
             select(UserSkill)
-            .options(selectinload(UserSkill.skill), selectinload(UserSkill.subskills))
+            .options(
+                selectinload(UserSkill.skill).selectinload(Skill.category),
+                selectinload(UserSkill.subskills),
+            )
             .where(UserSkill.user_id == user_id)
         )
         return list(self.session.execute(stmt).scalars().all())
 
-    def get_or_create_skill(self, slug: str, name: str, category_name: str = "General") -> Skill:
-        stmt = select(Skill).where(Skill.slug == slug)
+    def list_categories(self) -> list[SkillCategory]:
+        return list(self.session.execute(select(SkillCategory).order_by(SkillCategory.name)).scalars().all())
+
+    def get_category(self, category_id: str) -> Optional[SkillCategory]:
+        return self.session.get(SkillCategory, category_id)
+
+    def get_or_create_category(self, name: str, description: str = "") -> SkillCategory:
+        slug = name.lower().strip().replace(" ", "-") or "general"
+        cat = self.session.execute(select(SkillCategory).where(SkillCategory.slug == slug)).scalar_one_or_none()
+        if cat:
+            if description and not cat.description:
+                cat.description = description
+            return cat
+        cat = SkillCategory(slug=slug, name=name.strip() or "General", description=description)
+        self.session.add(cat)
+        self.session.flush()
+        return cat
+
+    def get_or_create_skill(
+        self, slug: str, name: str, category_name: str = "General", category_id: Optional[str] = None
+    ) -> Skill:
+        stmt = select(Skill).options(selectinload(Skill.category)).where(Skill.slug == slug)
         skill = self.session.execute(stmt).scalar_one_or_none()
         if skill:
+            if category_id and skill.category_id != category_id:
+                skill.category_id = category_id
+                self.session.flush()
             return skill
 
-        cat_slug = category_name.lower().replace(" ", "-") or "general"
-        cat = self.session.execute(select(SkillCategory).where(SkillCategory.slug == cat_slug)).scalar_one_or_none()
+        cat = self.get_category(category_id) if category_id else None
         if not cat:
-            cat = SkillCategory(slug=cat_slug, name=category_name)
-            self.session.add(cat)
-            self.session.flush()
+            cat = self.get_or_create_category(category_name or "General")
 
         skill = Skill(slug=slug, name=name, category_id=cat.id, is_canonical=False)
         self.session.add(skill)

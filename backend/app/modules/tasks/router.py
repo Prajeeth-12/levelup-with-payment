@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.database import UnitOfWork, get_uow
 from app.core.events import DomainEventBus, TaskCompletedEvent
@@ -12,6 +12,12 @@ from app.domain.models import ActivityLog, Task
 router = APIRouter(prefix="/api/v1/tasks", tags=["Tasks"])
 
 
+def _normalize_task_status(v):
+    if v == "NOT_STARTED":
+        return TaskStatus.TODO
+    return v
+
+
 class TaskCreateIn(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     notes: str = ""
@@ -19,8 +25,14 @@ class TaskCreateIn(BaseModel):
     status: TaskStatus = TaskStatus.TODO
     deadline: Optional[str] = None
     user_skill_id: Optional[str] = None
+    skillId: Optional[str] = None
     goal_id: Optional[str] = None
     phase_id: Optional[str] = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def coerce_status(cls, v):
+        return _normalize_task_status(v)
 
 
 class TaskUpdateIn(BaseModel):
@@ -29,6 +41,13 @@ class TaskUpdateIn(BaseModel):
     priority: Optional[PriorityLevel] = None
     status: Optional[TaskStatus] = None
     deadline: Optional[str] = None
+    user_skill_id: Optional[str] = None
+    skillId: Optional[str] = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def coerce_status(cls, v):
+        return _normalize_task_status(v)
 
 
 def _serialize_task(t: Task) -> dict:
@@ -40,6 +59,7 @@ def _serialize_task(t: Task) -> dict:
         "status": t.status.value,
         "deadline": t.deadline or "",
         "user_skill_id": t.user_skill_id,
+        "skillId": t.user_skill_id or "",
         "goal_id": t.goal_id,
         "phase_id": t.phase_id,
         "completed_at": t.completed_at.isoformat() if t.completed_at else None,
@@ -61,6 +81,7 @@ async def create_task(
     uow: UnitOfWork = Depends(get_uow),
 ):
     uow.users.ensure_user(user.uid, email=user.email)
+    skill_ref = body.user_skill_id if body.user_skill_id is not None else body.skillId
     task = Task(
         user_id=user.uid,
         title=body.title.strip(),
@@ -68,7 +89,7 @@ async def create_task(
         priority=body.priority,
         status=body.status,
         deadline=body.deadline,
-        user_skill_id=body.user_skill_id,
+        user_skill_id=skill_ref or None,
         goal_id=body.goal_id,
         phase_id=body.phase_id,
         completed_at=datetime.now(timezone.utc) if body.status == TaskStatus.COMPLETED else None,
@@ -94,6 +115,9 @@ async def update_task(
         val = getattr(body, field)
         if val is not None:
             setattr(task, field, val)
+    if body.user_skill_id is not None or body.skillId is not None:
+        raw_sid = body.user_skill_id if body.user_skill_id is not None else body.skillId
+        task.user_skill_id = raw_sid or None
 
     if body.status is not None:
         task.status = body.status

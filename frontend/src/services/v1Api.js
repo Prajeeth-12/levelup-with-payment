@@ -44,6 +44,11 @@ export const v1Api = {
     (await v1Client.delete(`/api/v1/vault/notes/${encodeURIComponent(noteId)}`, { headers: await authHeaders() })).data,
   extractNoteTasks: async (noteId) =>
     (await v1Client.post(`/api/v1/vault/notes/${encodeURIComponent(noteId)}/extract-tasks`, {}, { headers: await authHeaders() })).data,
+  uploadVaultAsset: async (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    return (await v1Client.post('/api/v1/vault/assets', form, { headers: await authHeaders() })).data
+  },
   generateVaultQuiz: async (noteId) =>
     (await v1Client.post('/api/v1/ai-coach/vault-quiz', { note_id: noteId }, { headers: await authHeaders() })).data,
   askVault: async (question) =>
@@ -55,6 +60,43 @@ export const v1Api = {
         responseType: 'blob',
       })
     ).data,
+
+  // Unified SQL / RDS Categories, Skills, Tasks & Goals
+  listCategories: async () =>
+    (await v1Client.get('/api/v1/skills/categories', { headers: await authHeaders() })).data,
+  createCategory: async (body) =>
+    (await v1Client.post('/api/v1/skills/categories', body, { headers: await authHeaders() })).data,
+  updateCategory: async (id, body) =>
+    (await v1Client.patch(`/api/v1/skills/categories/${encodeURIComponent(id)}`, body, { headers: await authHeaders() })).data,
+  deleteCategory: async (id) =>
+    (await v1Client.delete(`/api/v1/skills/categories/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
+
+  listSkills: async () =>
+    (await v1Client.get('/api/v1/skills', { headers: await authHeaders() })).data,
+  createSkill: async (body) =>
+    (await v1Client.post('/api/v1/skills', body, { headers: await authHeaders() })).data,
+  updateSkill: async (id, body) =>
+    (await v1Client.patch(`/api/v1/skills/${encodeURIComponent(id)}`, body, { headers: await authHeaders() })).data,
+  deleteSkill: async (id) =>
+    (await v1Client.delete(`/api/v1/skills/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
+
+  listTasks: async () =>
+    (await v1Client.get('/api/v1/tasks', { headers: await authHeaders() })).data,
+  createTask: async (body) =>
+    (await v1Client.post('/api/v1/tasks', body, { headers: await authHeaders() })).data,
+  updateTask: async (id, body) =>
+    (await v1Client.patch(`/api/v1/tasks/${encodeURIComponent(id)}`, body, { headers: await authHeaders() })).data,
+  deleteTask: async (id) =>
+    (await v1Client.delete(`/api/v1/tasks/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
+
+  listGoals: async () =>
+    (await v1Client.get('/api/v1/goals', { headers: await authHeaders() })).data,
+  createGoal: async (body) =>
+    (await v1Client.post('/api/v1/goals', body, { headers: await authHeaders() })).data,
+  updateGoal: async (id, body) =>
+    (await v1Client.patch(`/api/v1/goals/${encodeURIComponent(id)}`, body, { headers: await authHeaders() })).data,
+  deleteGoal: async (id) =>
+    (await v1Client.delete(`/api/v1/goals/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
 
   // Cloud Chat History (BlobStore-backed)
   getChatHistory: async () =>

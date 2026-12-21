@@ -11,6 +11,12 @@ export const getApiBaseUrl = () => {
   return ''
 }
 
+export const resolveAssetUrl = (url = '') => {
+  if (!url) return ''
+  if (url.startsWith('/api/')) return `${getApiBaseUrl()}${url}`
+  return url
+}
+
 export const getAuthHeaders = async () => {
   try {
     const token = await getEffectiveIdToken()

@@ -163,7 +163,21 @@ const Dashboard = () => {
       ? Math.round(skills.reduce((sum, s) => sum + (s.progress || 0), 0) / skills.length)
       : 0
 
-    return { completedSkills, inProgressSkills, completedTasks, overallProgress, todayTasks }
+    const priorityRank = { HIGH: 0, MEDIUM: 1, LOW: 2 }
+    const focusTasks = tasks
+      .filter((t) => t.status !== 'COMPLETED')
+      .slice()
+      .sort((a, b) => {
+        const activeA = a.status === 'IN_PROGRESS' ? 0 : 1
+        const activeB = b.status === 'IN_PROGRESS' ? 0 : 1
+        if (activeA !== activeB) return activeA - activeB
+        const pDiff = (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2)
+        if (pDiff !== 0) return pDiff
+        return (a.deadline || '9999-12-31').localeCompare(b.deadline || '9999-12-31')
+      })
+      .slice(0, 2)
+
+    return { completedSkills, inProgressSkills, completedTasks, overallProgress, todayTasks, focusTasks }
   }, [skills, tasks])
 
   // ── Today / Upcoming Tasks ───────────────────────────────────────────────
@@ -340,6 +354,60 @@ const Dashboard = () => {
           </div>
 
           <div className="space-y-6">
+            {/* Tonight's 90m Focus (Anti-Burnout Pick 1-2) */}
+            <div className="card-surface p-5 border-orange-500/25 bg-gradient-to-br from-card to-orange-500/5">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-orange-600 dark:text-orange-400">
+                    ANTI-BURNOUT SPRINT
+                  </span>
+                  <h2 className="text-sm font-bold text-foreground flex items-center gap-1.5 mt-0.5">
+                    <Flame className="w-4 h-4 text-orange-500" />
+                    Tonight&apos;s 90m Focus
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/tasks')}
+                  className="text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  Kanban →
+                </button>
+              </div>
+              {metrics.focusTasks.length === 0 ? (
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Queue 1–2 concrete tasks to get an automatic 90-minute focus pick here.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {metrics.focusTasks.map((task, idx) => (
+                    <div
+                      key={task.id}
+                      className="flex items-start gap-2.5 p-2.5 rounded-2xl bg-card border border-border hover:border-orange-500/40 transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTask(task)}
+                        className="mt-0.5 w-4 h-4 rounded-full border-2 border-orange-500 flex items-center justify-center shrink-0 hover:bg-orange-500/10"
+                        title="Mark task done"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-foreground truncate">
+                          {idx + 1}. {task.title}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-2">
+                          <span className="font-semibold text-orange-600 dark:text-orange-400">{task.priority}</span>
+                          <span>•</span>
+                          <span>{task.status === 'IN_PROGRESS' ? 'In Progress' : 'Up Next'}</span>
+                          {task.deadline && <span>• Due {task.deadline.slice(0, 10)}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Today's Tasks */}
             <div className="card-surface p-5">
               <div className="section-header">

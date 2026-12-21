@@ -1,18 +1,15 @@
 import axios from 'axios'
 import { auth, db, getEffectiveUser, getEffectiveIdToken, isAuthBypassed } from '../firebase'
 import { getApiBaseUrl } from './httpClient'
+import { v1Api } from './v1Api'
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
-  onSnapshot,
-  query,
   setDoc,
   updateDoc,
-  where,
   writeBatch,
 } from 'firebase/firestore'
 
@@ -92,276 +89,157 @@ const normalizeSkillDoc = (doc) => ({
   lastActiveAt: doc.lastActiveAt || null,
 })
 
+const toUiStatus = (status) => (!status || status === 'TODO' ? 'NOT_STARTED' : status)
+const toApiStatus = (status) => (!status || status === 'NOT_STARTED' ? 'TODO' : status)
+
 const normalizeTaskDoc = (doc) => ({
   ...doc,
-  skillId: doc.skillId || '',
+  skillId: doc.skillId || doc.user_skill_id || '',
   priority: doc.priority || 'MEDIUM',
-  status: doc.status || 'NOT_STARTED',
+  status: toUiStatus(doc.status),
   notes: doc.notes || '',
   deadline: doc.deadline || '',
-  completedAt: doc.completedAt || null,
+  completedAt: doc.completedAt || doc.completed_at || null,
 })
 
 const toExportable = (items) =>
   items.map(({ id, ...rest }) => rest)
 
-export const listCategories = async (userId) => {
-  const uid = ensureUserId(userId)
-  const snapshot = await getDocs(getUserCollection(uid, 'categories'))
-  return mapDocs(snapshot).map(normalizeCategoryDoc)
-}
-
-export const createCategory = async (category, userId) => {
-  const uid = ensureUserId(userId)
-  const name = (category.name || category.title || '').trim()
-  const payload = normalizeItem({
-    name,
-    title: name,
-    key: category.key || slugify(name),
-    description: category.description?.trim() || '',
-    userId: uid,
-  })
-  const ref = await addDoc(getUserCollection(uid, 'categories'), payload)
-  return normalizeCategoryDoc({ id: ref.id, ...payload })
-}
-
-export const updateCategory = async (categoryId, category, userId) => {
-  const uid = ensureUserId(userId)
-  const ref = doc(db, 'users', uid, 'categories', categoryId)
-  const name = (category.name || category.title || '').trim()
-  const payload = {
-    name,
-    title: name,
-    key: category.key || slugify(name),
-    description: category.description?.trim() || '',
-    userId: uid,
-    updatedAt: nowIso(),
+export const listCategories = async () => {
+  try {
+    const items = await v1Api.listCategories()
+    return (items || []).map(normalizeCategoryDoc)
+  } catch (err) {
+    console.warn('Error listing categories:', err)
+    return []
   }
-  await updateDoc(ref, payload)
-  return normalizeCategoryDoc({ id: categoryId, ...payload })
 }
 
-export const deleteCategory = async (categoryId, userId) => {
-  const uid = ensureUserId(userId)
-  const categoryRef = doc(db, 'users', uid, 'categories', categoryId)
-  const skillsSnapshot = await getDocs(query(getUserCollection(uid, 'skills'), where('categoryId', '==', categoryId)))
-  const batch = writeBatch(db)
+export const createCategory = async (category) => {
+  const name = (category.name || category.title || '').trim()
+  const item = await v1Api.createCategory({ name, description: category.description?.trim() || '' })
+  return normalizeCategoryDoc(item)
+}
 
-  for (const item of skillsSnapshot.docs) {
-    const taskSnapshot = await getDocs(query(getUserCollection(uid, 'tasks'), where('skillId', '==', item.id)))
-    taskSnapshot.docs.forEach((task) => {
-      batch.update(doc(db, 'users', uid, 'tasks', task.id), { skillId: '', updatedAt: nowIso() })
-    })
-    batch.delete(doc(db, 'users', uid, 'skills', item.id))
-  }
+export const updateCategory = async (categoryId, category) => {
+  const name = (category.name || category.title || '').trim()
+  const item = await v1Api.updateCategory(categoryId, { name, description: category.description?.trim() || '' })
+  return normalizeCategoryDoc(item)
+}
 
-  batch.delete(categoryRef)
-  await batch.commit()
+export const deleteCategory = async (categoryId) => {
+  await v1Api.deleteCategory(categoryId)
   return true
 }
 
-export const listSkills = async (userId) => {
-  const uid = ensureUserId(userId)
-  const snapshot = await getDocs(getUserCollection(uid, 'skills'))
-  return mapDocs(snapshot).map(normalizeSkillDoc).sort((a, b) => Number(a.order || 0) - Number(b.order || 0))
+export const listSkills = async () => {
+  try {
+    const items = await v1Api.listSkills()
+    return (items || []).map(normalizeSkillDoc).sort((a, b) => Number(a.order || 0) - Number(b.order || 0))
+  } catch (err) {
+    console.warn('Error listing skills:', err)
+    return []
+  }
 }
 
-export const createSkill = async (skill, userId) => {
-  const uid = ensureUserId(userId)
+export const createSkill = async (skill) => {
   const title = (skill.title || skill.name || '').trim()
-  const category = skill.category || skill.categoryKey || skill.categoryId || ''
-  const categoryId = skill.categoryId || skill.category || skill.categoryKey || ''
-  const payload = normalizeItem({
+  const item = await v1Api.createSkill({
     name: title,
-    title,
-    category,
-    categoryId,
-    description: skill.description?.trim() || '',
+    category: skill.category || 'General',
+    categoryId: skill.categoryId || null,
     priority: skill.priority || 'MEDIUM',
     progress: Number(skill.progress ?? 0),
-    status: skill.status || 'NOT_STARTED',
-    subskills: Array.isArray(skill.subskills) ? skill.subskills.map(normalizeSubskill) : [],
+    status: skill.status || undefined,
     notes: skill.notes || '',
-    lastActiveAt: skill.lastActiveAt || null,
-    order: Number(skill.order ?? 0),
-    userId: uid,
+    subskills: Array.isArray(skill.subskills) ? skill.subskills.map(normalizeSubskill) : [],
   })
-  const ref = await addDoc(getUserCollection(uid, 'skills'), payload)
-  return normalizeSkillDoc({ id: ref.id, ...payload })
+  return normalizeSkillDoc(item)
 }
 
-export const updateSkill = async (skillId, skill, userId) => {
-  const uid = ensureUserId(userId)
-  const ref = doc(db, 'users', uid, 'skills', skillId)
-  const title = (skill.title || skill.name || '').trim()
-  const category = skill.category || skill.categoryKey || skill.categoryId || ''
-  const categoryId = skill.categoryId || skill.category || skill.categoryKey || ''
-  const payload = {
-    name: title,
-    title,
-    category,
-    categoryId,
-    description: skill.description?.trim() || '',
-    priority: skill.priority || 'MEDIUM',
-    progress: Math.max(0, Math.min(100, Number(skill.progress ?? 0))),
-    status: skill.status || 'NOT_STARTED',
-    subskills: Array.isArray(skill.subskills) ? skill.subskills.map(normalizeSubskill) : [],
-    notes: skill.notes || '',
-    lastActiveAt: skill.lastActiveAt || null,
-    order: Number(skill.order ?? 0),
-    userId: uid,
-    updatedAt: nowIso(),
-  }
-  await updateDoc(ref, payload)
-  return normalizeSkillDoc({ id: skillId, ...payload })
+export const updateSkill = async (skillId, skill) => {
+  const payload = {}
+  if (skill.title !== undefined || skill.name !== undefined) payload.name = (skill.title || skill.name || '').trim()
+  if (skill.category !== undefined) payload.category = skill.category
+  if (skill.categoryId !== undefined) payload.categoryId = skill.categoryId || null
+  if (skill.priority !== undefined) payload.priority = skill.priority
+  if (skill.progress !== undefined) payload.progress = Math.max(0, Math.min(100, Number(skill.progress)))
+  if (skill.status !== undefined) payload.status = skill.status
+  if (skill.notes !== undefined) payload.notes = skill.notes
+  if (skill.subskills !== undefined) payload.subskills = skill.subskills.map(normalizeSubskill)
+  const item = await v1Api.updateSkill(skillId, payload)
+  return normalizeSkillDoc(item)
 }
 
-export const deleteSkill = async (skillId, userId) => {
-  const uid = ensureUserId(userId)
-  await deleteDoc(doc(db, 'users', uid, 'skills', skillId))
-  const tasksSnapshot = await getDocs(query(getUserCollection(uid, 'tasks'), where('skillId', '==', skillId)))
-  const batch = writeBatch(db)
-  tasksSnapshot.docs.forEach((item) => {
-    batch.update(doc(db, 'users', uid, 'tasks', item.id), { skillId: '', updatedAt: nowIso() })
-  })
-  await batch.commit()
+export const deleteSkill = async (skillId) => {
+  await v1Api.deleteSkill(skillId)
   return true
 }
 
 export const listTasks = async (userId) => {
   const uid = ensureUserId(userId)
   try {
-    const snapshot = await getDocs(getUserCollection(uid, 'tasks'))
-    const tasks = mapDocs(snapshot).map(normalizeTaskDoc)
-    try {
-      localStorage.setItem(`levelup_cached_tasks_${uid}`, JSON.stringify(tasks))
-    } catch (e) {}
+    const raw = await v1Api.listTasks()
+    const tasks = (raw || []).map(normalizeTaskDoc)
+    try { localStorage.setItem(`levelup_cached_tasks_${uid}`, JSON.stringify(tasks)) } catch {}
     return tasks
   } catch (err) {
-    console.warn('Error listing tasks from Firestore:', err)
-    // Fallback to local cache if offline or error
+    console.warn('Error listing tasks from /api/v1/tasks:', err)
     try {
       const cached = localStorage.getItem(`levelup_cached_tasks_${uid}`)
       if (cached) return JSON.parse(cached)
-    } catch (e) {}
+    } catch {}
     return []
   }
 }
 
 export const subscribeToTasks = (userId, onNext, onError) => {
-  const uid = ensureUserId(userId)
-  try {
-    const q = getUserCollection(uid, 'tasks')
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const tasks = mapDocs(snapshot).map(normalizeTaskDoc)
-        try {
-          localStorage.setItem(`levelup_cached_tasks_${uid}`, JSON.stringify(tasks))
-        } catch (e) {}
-        if (onNext) onNext(tasks)
-      },
-      (err) => {
-        console.warn('Firestore onSnapshot listener error for tasks:', err)
-        if (onError) onError(err)
-      }
-    )
-    return unsubscribe
-  } catch (err) {
-    console.warn('Could not initialize tasks listener:', err)
-    return () => {}
-  }
+  let cancelled = false
+  listTasks(userId)
+    .then((tasks) => { if (!cancelled && onNext) onNext(tasks) })
+    .catch((err) => { if (!cancelled && onError) onError(err) })
+  return () => { cancelled = true }
 }
 
-export const createTask = async (task, userId) => {
-  const uid = ensureUserId(userId)
-  const payload = normalizeItem({
+export const createTask = async (task) => {
+  const item = await v1Api.createTask({
     title: (task.title || '').trim(),
-    skillId: task.skillId || '',
-    deadline: task.deadline || '',
-    priority: task.priority || 'MEDIUM',
-    status: task.status || 'NOT_STARTED',
     notes: task.notes || '',
-    completedAt: task.status === 'COMPLETED' ? nowIso() : null,
+    priority: task.priority || 'MEDIUM',
+    status: toApiStatus(task.status),
+    deadline: task.deadline || null,
+    user_skill_id: task.skillId || task.user_skill_id || null,
   })
-
-  try {
-    const ref = await addDoc(getUserCollection(uid, 'tasks'), payload)
-    return normalizeTaskDoc({ id: ref.id, ...payload })
-  } catch (err) {
-    console.warn('Firestore addDoc for task failed, falling back to local ID:', err)
-    const localId = 'task_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6)
-    return normalizeTaskDoc({ id: localId, ...payload })
-  }
+  return normalizeTaskDoc(item)
 }
 
-export const updateTask = async (taskId, task, userId) => {
-  const uid = ensureUserId(userId)
-  const payload = {
-    title: (task.title || '').trim(),
-    skillId: task.skillId || '',
-    deadline: task.deadline || '',
-    priority: task.priority || 'MEDIUM',
-    status: task.status || 'NOT_STARTED',
-    notes: task.notes || '',
-    completedAt: task.status === 'COMPLETED' ? task.completedAt || nowIso() : null,
-    updatedAt: nowIso(),
+export const updateTask = async (taskId, task) => {
+  const payload = {}
+  if (task.title !== undefined) payload.title = (task.title || '').trim()
+  if (task.notes !== undefined) payload.notes = task.notes
+  if (task.priority !== undefined) payload.priority = task.priority
+  if (task.status !== undefined) payload.status = toApiStatus(task.status)
+  if (task.deadline !== undefined) payload.deadline = task.deadline || null
+  if (task.skillId !== undefined || task.user_skill_id !== undefined) {
+    payload.user_skill_id = task.skillId || task.user_skill_id || ''
   }
-
-  try {
-    const ref = doc(db, 'users', uid, 'tasks', taskId)
-    await updateDoc(ref, payload)
-  } catch (err) {
-    console.warn('Firestore updateDoc failed, updated locally:', err)
-  }
-  return normalizeTaskDoc({ id: taskId, ...payload })
+  const item = await v1Api.updateTask(taskId, payload)
+  return normalizeTaskDoc(item)
 }
 
-export const deleteTask = async (taskId, userId) => {
-  const uid = ensureUserId(userId)
-  try {
-    await deleteDoc(doc(db, 'users', uid, 'tasks', taskId))
-  } catch (err) {
-    console.warn('Firestore deleteDoc failed, removed locally:', err)
-  }
+export const deleteTask = async (taskId) => {
+  await v1Api.deleteTask(taskId)
   return true
 }
 
-export const saveSkillsBatch = async (skills, userId) => {
-  const uid = ensureUserId(userId)
+export const saveSkillsBatch = async (skills) => {
   const updates = Array.isArray(skills) ? skills : []
-  const chunkSize = 400
-
-  for (let i = 0; i < updates.length; i += chunkSize) {
-    const batch = writeBatch(db)
-    const chunk = updates.slice(i, i + chunkSize)
-
-    chunk.forEach((skill) => {
-      if (!skill?.id) return
-      const ref = doc(db, 'users', uid, 'skills', skill.id)
-      batch.update(ref, {
-        title: skill.title || skill.name || '',
-        name: skill.title || skill.name || '',
-        category: skill.category || skill.categoryKey || skill.categoryId || '',
-        categoryId: skill.categoryId || skill.category || skill.categoryKey || '',
-        priority: skill.priority || 'MEDIUM',
-        order: Number(skill.order ?? 0),
-        updatedAt: nowIso(),
-      })
-    })
-
-    await batch.commit()
-  }
-
+  await Promise.all(updates.filter((s) => s?.id).map((s) => updateSkill(s.id, s)))
   return true
 }
 
-export const linkTaskToSkill = async (taskId, skillId, userId) => {
-  const uid = ensureUserId(userId)
-  await updateDoc(doc(db, 'users', uid, 'tasks', taskId), {
-    skillId: skillId || '',
-    updatedAt: nowIso(),
-  })
+export const linkTaskToSkill = async (taskId, skillId) => {
+  await v1Api.updateTask(taskId, { user_skill_id: skillId || '' })
   return true
 }
 
@@ -381,37 +259,19 @@ export const exportUserData = async (userId) => {
   }
 }
 
-export const saveSkillProgress = async (skillId, progress, userId) => {
-  const uid = ensureUserId(userId)
-  const skillRef = doc(db, 'users', uid, 'skills', skillId)
+export const saveSkillProgress = async (skillId, progress) => {
   const nextProgress = Math.max(0, Math.min(100, Number(progress)))
-  const nextStatus = nextProgress >= 100 ? 'COMPLETED' : nextProgress > 0 ? 'IN_PROGRESS' : 'NOT_STARTED'
-  await updateDoc(skillRef, {
-    progress: nextProgress,
-    status: nextStatus,
-    lastActiveAt: nowIso(),
-    updatedAt: nowIso(),
-  })
+  await v1Api.updateSkill(skillId, { progress: nextProgress })
   return true
 }
 
-export const saveSkillNotes = async (skillId, notes, userId) => {
-  const uid = ensureUserId(userId)
-  await updateDoc(doc(db, 'users', uid, 'skills', skillId), {
-    notes,
-    lastActiveAt: nowIso(),
-    updatedAt: nowIso(),
-  })
+export const saveSkillNotes = async (skillId, notes) => {
+  await v1Api.updateSkill(skillId, { notes })
   return true
 }
 
-export const saveSkillSubskills = async (skillId, subskills, userId) => {
-  const uid = ensureUserId(userId)
-  await updateDoc(doc(db, 'users', uid, 'skills', skillId), {
-    subskills,
-    lastActiveAt: nowIso(),
-    updatedAt: nowIso(),
-  })
+export const saveSkillSubskills = async (skillId, subskills) => {
+  await v1Api.updateSkill(skillId, { subskills: (subskills || []).map(normalizeSubskill) })
   return true
 }
 
@@ -561,87 +421,43 @@ export const updateActiveRoadmap = async (data, userId) => {
 const normalizeGoalDoc = (d) => ({
   ...d,
   title: d.title || '',
-  targetRole: d.targetRole || '',
+  targetRole: d.targetRole || d.target_role || '',
   status: d.status || 'ACTIVE',
-  deadline: d.deadline || '',
+  deadline: d.deadline || d.target_date || '',
   notes: d.notes || '',
 })
 
-const getLocalGoalsKey = (uid) => `levelup_goals_${uid || 'guest'}`
-
-const readLocalGoals = (uid) => {
+export const listGoals = async () => {
   try {
-    const raw = localStorage.getItem(getLocalGoalsKey(uid))
-    return raw ? JSON.parse(raw) : []
-  } catch {
+    const items = await v1Api.listGoals()
+    return (items || []).map(normalizeGoalDoc)
+  } catch (err) {
+    console.warn('Error listing goals:', err)
     return []
   }
 }
 
-const writeLocalGoals = (uid, items) => {
-  try { localStorage.setItem(getLocalGoalsKey(uid), JSON.stringify(items)) } catch {}
-}
-
-export const listGoals = async (userId) => {
-  const uid = ensureUserId(userId)
-  if (isAuthBypassed || !auth.currentUser) {
-    return readLocalGoals(uid).map(normalizeGoalDoc)
-  }
-  try {
-    const snapshot = await getDocs(getUserCollection(uid, 'goals'))
-    return mapDocs(snapshot).map(normalizeGoalDoc)
-  } catch {
-    return readLocalGoals(uid).map(normalizeGoalDoc)
-  }
-}
-
-export const createGoal = async (goal, userId) => {
-  const uid = ensureUserId(userId)
-  const payload = normalizeItem({
+export const createGoal = async (goal) => {
+  const item = await v1Api.createGoal({
     title: (goal.title || '').trim(),
-    targetRole: (goal.targetRole || '').trim(),
-    status: goal.status || 'ACTIVE',
-    deadline: goal.deadline || '',
-    notes: goal.notes || '',
-    milestones: Array.isArray(goal.milestones) ? goal.milestones : [],
-    userId: uid,
+    target_role: (goal.targetRole || goal.target_role || '').trim(),
+    target_date: goal.deadline || goal.target_date || null,
   })
-  if (isAuthBypassed || !auth.currentUser) {
-    const localItem = normalizeGoalDoc({ id: `goal_${Date.now()}`, ...payload })
-    writeLocalGoals(uid, [...readLocalGoals(uid), localItem])
-    return localItem
-  }
-  const ref = await addDoc(getUserCollection(uid, 'goals'), payload)
-  return normalizeGoalDoc({ id: ref.id, ...payload })
+  return normalizeGoalDoc(item)
 }
 
-export const updateGoal = async (goalId, goal, userId) => {
-  const uid = ensureUserId(userId)
-  const payload = {
+export const updateGoal = async (goalId, goal) => {
+  const item = await v1Api.updateGoal(goalId, {
     title: (goal.title || '').trim(),
-    targetRole: (goal.targetRole || '').trim(),
+    target_role: (goal.targetRole || goal.target_role || '').trim(),
     status: goal.status || 'ACTIVE',
-    deadline: goal.deadline || '',
-    notes: goal.notes || '',
-    milestones: Array.isArray(goal.milestones) ? goal.milestones : [],
-    updatedAt: nowIso(),
-  }
-  if (isAuthBypassed || !auth.currentUser) {
-    const next = readLocalGoals(uid).map(g => g.id === goalId ? normalizeGoalDoc({ ...g, ...payload, id: goalId }) : g)
-    writeLocalGoals(uid, next)
-    return normalizeGoalDoc({ id: goalId, ...payload })
-  }
-  await updateDoc(doc(db, 'users', uid, 'goals', goalId), payload)
-  return normalizeGoalDoc({ id: goalId, ...payload })
+    target_date: goal.deadline || goal.target_date || null,
+  })
+  return normalizeGoalDoc(item)
 }
 
-export const deleteGoal = async (goalId, userId) => {
-  const uid = ensureUserId(userId)
-  if (isAuthBypassed || !auth.currentUser) {
-    writeLocalGoals(uid, readLocalGoals(uid).filter(g => g.id !== goalId))
-    return true
-  }
-  await deleteDoc(doc(db, 'users', uid, 'goals', goalId))
+export const deleteGoal = async (goalId) => {
+  await v1Api.deleteGoal(goalId)
   return true
 }
 

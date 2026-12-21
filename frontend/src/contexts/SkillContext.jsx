@@ -117,8 +117,8 @@ export const SkillProvider = ({ children }) => {
   }, [userId])
 
   const updateSubskills = useCallback(async (id, subskills) => {
-    await saveSkillSubskills(id, subskills, userId)
-    setSkills((prev) => prev.map((skill) => skill.id === id ? { ...skill, subskills, lastActiveAt: new Date().toISOString() } : skill))
+    const updated = await updateSkill(id, { subskills }, userId)
+    setSkills((prev) => prev.map((skill) => (skill.id === id ? { ...skill, ...updated } : skill)))
   }, [userId])
 
   const getSkillById = useCallback((id) => skills.find((skill) => skill.id === id), [skills])

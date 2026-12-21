@@ -3,10 +3,11 @@ import ForceGraph2D from 'react-force-graph-2d'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
-  ArrowRight, BookOpen, Download, FileText, FolderUp, Link2, ListTodo,
+  ArrowRight, BookOpen, Columns2, Download, FileText, FolderUp, ImagePlus, Link2, ListTodo,
   Maximize2, Network, Plus, Save, Search, Sparkles, Trash2, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import { v1Api } from '../../services/v1Api'
+import { resolveAssetUrl } from '../../services/httpClient'
 import { useToast } from '../../contexts/ToastContext'
 import { useTasks } from '../../contexts/TaskContext'
 import { useTheme } from '../../contexts/ThemeContext'
@@ -17,8 +18,77 @@ const GRAPH_MODES = [
   { id: 'vault', label: 'Vault Notes' },
 ]
 
+const NOTE_TEMPLATES = [
+  {
+    id: 'dsa',
+    label: 'DSA Problem',
+    defaultPath: (ts) => `DSA/Problem_${ts}.md`,
+    content: `---
+tags: [dsa, leetcode]
+---
+# Problem Title
+
+- **Pattern:** Sliding Window / Binary Search / DP
+- **Time / Space:** \`O(n)\` / \`O(1)\`
+
+## Intuition & Key Trick
+Explain why this approach works cleanly.
+
+## Edge Cases
+- Empty input / single element
+
+- [ ] Re-solve without hints in 3 days
+`,
+  },
+  {
+    id: 'system',
+    label: 'System Design',
+    defaultPath: (ts) => `Systems/Design_${ts}.md`,
+    content: `---
+tags: [system-design, architecture]
+---
+# System Name
+
+## 1. Requirements & Scale
+- Target QPS, storage, latency SLOs
+
+## 2. Core Data Model & API
+- See [[Database_Design]]
+
+## 3. Bottlenecks & Tradeoffs
+- Caching, partitioning, queues
+
+- [ ] Sketch architecture diagram & paste here
+`,
+  },
+  {
+    id: 'study',
+    label: 'Study Log',
+    defaultPath: () => `Study/Log_${new Date().toISOString().slice(0, 10)}.md`,
+    content: `---
+tags: [study-log]
+---
+# Study Session — ${new Date().toISOString().slice(0, 10)}
+
+## Key Takeaways
+- Core concept learned today
+
+## Open Questions
+- What still needs practice?
+
+- [ ] Build a tiny hands-on example
+`,
+  },
+]
+
 const stripFrontmatter = (raw = '') =>
   String(raw).replace(/^---\s*\r?\n[\s\S]*?\r?\n---\s*\r?\n?/, '')
+
+const linkifyWikiLinks = (raw = '') =>
+  stripFrontmatter(raw).replace(/\[\[([^\]]+)\]\]/g, (_m, target) => {
+    const clean = target.trim()
+    return `[ [[${clean}]] ](#vault-wiki:${encodeURIComponent(clean)})`
+  })
 
 export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const toast = useToast()
@@ -27,6 +97,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const containerRef = useRef(null)
   const fgRef = useRef(null)
   const fileInputRef = useRef(null)
+  const imageUploadRef = useRef(null)
+  const editorRef = useRef(null)
 
   const [workspaceTab, setWorkspaceTab] = useState('graph') // 'graph' | 'notes'
   const [graphMode, setGraphMode] = useState('all')
@@ -36,7 +108,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const [selectedNode, setSelectedNode] = useState(null)
   const [hoveredNodeId, setHoveredNodeId] = useState(null)
   const [activeNote, setActiveNote] = useState(null)
-  const [editMode, setEditMode] = useState(false)
+  const [editorView, setEditorView] = useState('preview') // 'preview' | 'split' | 'edit'
   const [draftPath, setDraftPath] = useState('')
   const [draftContent, setDraftContent] = useState('')
   const [askQuestion, setAskQuestion] = useState('')
@@ -101,7 +173,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       setActiveNote(detail)
       setDraftPath(detail.file_path)
       setDraftContent(detail.content || '')
-      setEditMode(false)
+      setEditorView('preview')
       setQuizResult(null)
       if (switchToNotes) setWorkspaceTab('notes')
     } catch {
@@ -126,7 +198,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       toast?.success?.('Note saved to cloud vault')
       await loadData(graphMode)
       if (saved?.id) await openNoteById(saved.id, true)
-      setEditMode(false)
+      if (editorView === 'edit') setEditorView('preview')
     } catch (err) {
       toast?.error?.(err?.response?.data?.detail || 'Save failed')
     } finally {
@@ -134,9 +206,9 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     }
   }
 
-  // Ctrl/Cmd + S shortcut inside edit mode
+  // Ctrl/Cmd + S shortcut inside edit or split mode
   useEffect(() => {
-    if (workspaceTab !== 'notes' || !editMode) return
+    if (workspaceTab !== 'notes' || editorView === 'preview') return
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault()
@@ -145,7 +217,70 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [workspaceTab, editMode, draftPath, draftContent])
+  }, [workspaceTab, editorView, draftPath, draftContent])
+
+  const insertAtCursor = (snippet) => {
+    const el = editorRef.current
+    if (!el) {
+      setDraftContent((prev) => `${prev}${prev.endsWith('\n') || !prev ? '' : '\n'}${snippet}\n`)
+      return
+    }
+    const start = el.selectionStart ?? draftContent.length
+    const end = el.selectionEnd ?? draftContent.length
+    const next = draftContent.slice(0, start) + snippet + draftContent.slice(end)
+    setDraftContent(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + snippet.length, start + snippet.length)
+    })
+  }
+
+  const handleImageAssetUpload = async (file) => {
+    if (!file || !file.type?.startsWith('image/')) return
+    setBusy(true)
+    try {
+      const res = await v1Api.uploadVaultAsset(file)
+      const md = `![${file.name?.replace(/\.[^.]+$/, '') || 'diagram'}](${res.url})`
+      insertAtCursor(md)
+      toast?.success?.('Image uploaded to Cloud Vault')
+    } catch (err) {
+      toast?.error?.(err?.response?.data?.detail || 'Image upload failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleEditorPaste = (e) => {
+    const items = Array.from(e.clipboardData?.items || [])
+    const imgItem = items.find((it) => it.type?.startsWith('image/'))
+    if (imgItem) {
+      const file = imgItem.getAsFile()
+      if (file) {
+        e.preventDefault()
+        handleImageAssetUpload(file)
+      }
+    }
+  }
+
+  const handleWikiClick = (targetName) => {
+    const needle = targetName.trim().toLowerCase()
+    const match = notes.find((n) =>
+      n.title?.toLowerCase() === needle ||
+      n.file_path?.toLowerCase() === needle ||
+      n.file_path?.toLowerCase().endsWith(`/${needle}.md`) ||
+      n.file_path?.toLowerCase() === `${needle}.md`
+    )
+    if (match) {
+      openNoteById(match.id, true)
+      return
+    }
+    // Quick create missing linked note in split mode
+    setWorkspaceTab('notes')
+    setActiveNote({ id: null, title: targetName, backlinks: [], tags: [] })
+    setDraftPath(`Notes/${targetName.replace(/[^a-zA-Z0-9/_-]+/g, '_')}.md`)
+    setDraftContent(`# ${targetName}\n\nCreated from wikilink.\n\n- [ ] Write key notes\n`)
+    setEditorView('split')
+  }
 
   const handleFolderUpload = async (e) => {
     const files = Array.from(e.target.files || []).filter((f) => f.name.endsWith('.md'))
@@ -230,12 +365,20 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     await loadData(graphMode)
   }
 
-  const startNewNote = () => {
+  const startNewNote = (template = null) => {
+    const ts = new Date().toISOString().slice(0, 10)
     setWorkspaceTab('notes')
+    if (template) {
+      setActiveNote({ id: null, title: template.label, backlinks: [], tags: [] })
+      setDraftPath(template.defaultPath(ts))
+      setDraftContent(template.content)
+      setEditorView('split')
+      return
+    }
     setActiveNote({ id: null, title: 'New Note', backlinks: [], tags: [] })
     setDraftPath('Study/New_Note.md')
     setDraftContent('# New Study Note\n\nLink concepts with [[SQLAlchemy]] #backend\n- [ ] Practice exercises\n')
-    setEditMode(true)
+    setEditorView('split')
   }
 
   const handleZoomBy = (factor) => {
@@ -249,10 +392,49 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     `${n.title} ${n.file_path} ${(n.tags || []).join(' ')}`.toLowerCase().includes(search.toLowerCase())
   )
 
-  const renderedMarkdown = useMemo(
-    () => stripFrontmatter(activeNote?.content || activeNote?.excerpt || ''),
-    [activeNote]
-  )
+  const groupedNotes = useMemo(() => {
+    const groups = {}
+    for (const n of filteredNotes) {
+      const parts = (n.file_path || '').split('/')
+      const folder = parts.length > 1 ? parts[0] : 'General'
+      if (!groups[folder]) groups[folder] = []
+      groups[folder].push(n)
+    }
+    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b))
+  }, [filteredNotes])
+
+  const renderedMarkdown = useMemo(() => {
+    const source = editorView === 'preview'
+      ? (activeNote?.content || activeNote?.excerpt || '')
+      : draftContent
+    return linkifyWikiLinks(source)
+  }, [activeNote, editorView, draftContent])
+
+  const markdownComponents = useMemo(() => ({
+    a: ({ href = '', children, ...props }) => {
+      if (href.startsWith('#vault-wiki:')) {
+        const target = decodeURIComponent(href.slice('#vault-wiki:'.length))
+        return (
+          <button
+            type="button"
+            onClick={() => handleWikiClick(target)}
+            className="text-orange-600 dark:text-orange-400 font-semibold underline decoration-dashed underline-offset-2 hover:text-orange-500 cursor-pointer"
+          >
+            {children}
+          </button>
+        )
+      }
+      return <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>
+    },
+    img: ({ src = '', alt = '', ...props }) => (
+      <img
+        src={resolveAssetUrl(src)}
+        alt={alt}
+        className="max-w-full rounded-xl border border-border my-2 shadow-2xs"
+        {...props}
+      />
+    ),
+  }), [notes])
 
   const isDark = theme === 'dark'
 
@@ -322,13 +504,26 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
             className="hidden"
             onChange={handleFolderUpload}
           />
-          <button
-            type="button"
-            onClick={startNewNote}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs active:scale-[0.98]"
-          >
-            <Plus className="w-3.5 h-3.5" /> New Note
-          </button>
+          <div className="relative inline-flex items-center gap-1">
+            {NOTE_TEMPLATES.map((tpl) => (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => startNewNote(tpl)}
+                className="hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-secondary/80 hover:bg-secondary border border-border text-foreground transition-colors"
+                title={`1-click ${tpl.label} template`}
+              >
+                + {tpl.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => startNewNote()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white transition-all shadow-xs active:scale-[0.98]"
+            >
+              <Plus className="w-3.5 h-3.5" /> New Note
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -576,26 +771,33 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
               />
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1">
-              {filteredNotes.length === 0 ? (
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
+              {groupedNotes.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-8 text-center">
-                  No notes found. Click <strong>New Note</strong> or sync an Obsidian folder.
+                  No notes found. Pick a quick template or click <strong>New Note</strong>.
                 </p>
               ) : (
-                filteredNotes.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() => openNoteById(n.id, false)}
-                    className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2 transition-all ${
-                      activeNote?.id === n.id
-                        ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20 shadow-2xs'
-                        : 'hover:bg-secondary/80 text-foreground'
-                    }`}
-                  >
-                    <FileText className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                    <span className="truncate">{n.title}</span>
-                  </button>
+                groupedNotes.map(([folder, folderNotes]) => (
+                  <div key={folder} className="space-y-1">
+                    <div className="px-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      {folder} ({folderNotes.length})
+                    </div>
+                    {folderNotes.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => openNoteById(n.id, false)}
+                        className={`w-full text-left px-3 py-2 rounded-xl text-xs flex items-center gap-2 transition-all ${
+                          activeNote?.id === n.id
+                            ? 'bg-orange-500/12 text-orange-600 dark:text-orange-400 font-bold border border-orange-500/20 shadow-2xs'
+                            : 'hover:bg-secondary/80 text-foreground'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                        <span className="truncate">{n.title}</span>
+                      </button>
+                    ))}
+                  </div>
                 ))
               )}
             </div>
@@ -647,21 +849,35 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                       {activeNote.id ? activeNote.file_path : 'New Cloud Note'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setWorkspaceTab('graph')}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-semibold transition-colors"
                     >
-                      <Network className="w-3.5 h-3.5 text-orange-500" /> View on Graph
+                      <Network className="w-3.5 h-3.5 text-orange-500" /> Graph
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditMode((v) => !v)}
-                      className="px-3 py-1.5 rounded-xl bg-secondary hover:bg-secondary/80 text-xs font-semibold transition-colors"
-                    >
-                      {editMode ? 'Preview' : 'Edit Note'}
-                    </button>
+                    <div className="inline-flex p-0.5 rounded-xl bg-secondary border border-border">
+                      {[
+                        { id: 'preview', label: 'Read' },
+                        { id: 'split', label: 'Split', icon: Columns2 },
+                        { id: 'edit', label: 'Edit' },
+                      ].map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setEditorView(mode.id)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                            editorView === mode.id
+                              ? 'bg-card text-foreground shadow-2xs'
+                              : 'text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          {mode.icon && <mode.icon className="w-3 h-3" />}
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
                     {activeNote.id && (
                       <button
                         type="button"
@@ -676,9 +892,9 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                   </div>
                 </div>
 
-                {editMode ? (
+                {editorView !== 'preview' ? (
                   <div className="flex-1 min-h-0 flex flex-col gap-3">
-                    <div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <label htmlFor="vault-note-path" className="sr-only">Note file path</label>
                       <input
                         id="vault-note-path"
@@ -686,21 +902,60 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                         value={draftPath}
                         onChange={(e) => setDraftPath(e.target.value)}
                         placeholder="Folder/Note.md"
-                        className="w-full h-10 px-3.5 rounded-xl border border-border bg-secondary/40 text-xs font-mono text-foreground outline-none focus:border-orange-500/50 transition-colors"
+                        className="flex-1 min-w-[200px] h-9 px-3.5 rounded-xl border border-border bg-secondary/40 text-xs font-mono text-foreground outline-none focus:border-orange-500/50 transition-colors"
                       />
-                    </div>
-                    <div className="flex-1 min-h-0 flex flex-col">
-                      <label htmlFor="vault-note-editor" className="sr-only">Markdown note content</label>
-                      <textarea
-                        id="vault-note-editor"
-                        name="vault-note-editor"
-                        value={draftContent}
-                        onChange={(e) => setDraftContent(e.target.value)}
-                        className="flex-1 min-h-[280px] w-full p-4 rounded-2xl border border-border bg-secondary/25 text-sm font-mono leading-relaxed text-foreground resize-none outline-none focus:border-orange-500/50 transition-colors"
+                      <input
+                        ref={imageUploadRef}
+                        id="vault-image-upload"
+                        name="vault-image-upload"
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.[0]) handleImageAssetUpload(e.target.files[0])
+                          e.target.value = ''
+                        }}
                       />
+                      <button
+                        type="button"
+                        onClick={() => imageUploadRef.current?.click()}
+                        disabled={busy}
+                        className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold transition-colors"
+                        title="Attach diagram or screenshot (or Ctrl+V paste directly in editor)"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5 text-orange-500" /> Paste / Upload Image
+                      </button>
                     </div>
+
+                    <div className={`flex-1 min-h-0 grid gap-3 ${editorView === 'split' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'}`}>
+                      <div className="min-h-0 flex flex-col">
+                        <label htmlFor="vault-note-editor" className="sr-only">Markdown note content</label>
+                        <textarea
+                          ref={editorRef}
+                          id="vault-note-editor"
+                          name="vault-note-editor"
+                          value={draftContent}
+                          onChange={(e) => setDraftContent(e.target.value)}
+                          onPaste={handleEditorPaste}
+                          placeholder="Write Markdown with [[WikiLinks]] or paste screenshots (Ctrl+V)..."
+                          className="flex-1 min-h-[260px] w-full p-4 rounded-2xl border border-border bg-secondary/25 text-sm font-mono leading-relaxed text-foreground resize-none outline-none focus:border-orange-500/50 transition-colors"
+                        />
+                      </div>
+                      {editorView === 'split' && (
+                        <div className="min-h-[260px] overflow-y-auto border border-border rounded-2xl p-4 bg-secondary/15">
+                          <div className="vault-markdown max-w-3xl">
+                            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                              {renderedMarkdown || '*Live preview appears here...*'}
+                            </ReactMarkdown>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
                     <div className="flex items-center justify-between gap-2 shrink-0">
-                      <span className="text-[11px] text-muted-foreground">Tip: Press Ctrl + S to save</span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Ctrl + S saves to Cloud Vault • Ctrl + V pastes images to S3/BlobStore
+                      </span>
                       <button
                         type="button"
                         onClick={handleSaveNote}
@@ -725,7 +980,9 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
 
                     <div className="flex-1 min-h-0 overflow-y-auto border border-border rounded-2xl p-5 bg-secondary/15">
                       <div className="vault-markdown max-w-3xl">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedMarkdown}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                          {renderedMarkdown}
+                        </ReactMarkdown>
                       </div>
                     </div>
 

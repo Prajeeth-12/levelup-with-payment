@@ -1,7 +1,9 @@
 import io
+import re
+import uuid
 import zipfile
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -170,6 +172,65 @@ async def sync_vault(
         [SyncFileInput(file_path=f.file_path, content=f.content) for f in body.files],
         prune=body.prune,
     )
+
+
+_ALLOWED_IMAGE_EXT = {
+    "image/png": (".png", "image/png"),
+    "image/jpeg": (".jpg", "image/jpeg"),
+    "image/jpg": (".jpg", "image/jpeg"),
+    "image/webp": (".webp", "image/webp"),
+    "image/gif": (".gif", "image/gif"),
+}
+_SAFE_ASSET_NAME = re.compile(r"^[a-zA-Z0-9._-]+$")
+MAX_ASSET_BYTES = 5 * 1024 * 1024
+
+
+@router.post("/assets", status_code=201)
+async def upload_vault_asset(
+    file: UploadFile = File(...),
+    user: AuthUser = Depends(get_current_user),
+    store: BlobStore = Depends(get_blob_store),
+):
+    content_type = (file.content_type or "").lower()
+    if content_type not in _ALLOWED_IMAGE_EXT:
+        raise HTTPException(status_code=400, detail="Only PNG, JPEG, WEBP, or GIF images are supported")
+
+    raw = await file.read()
+    if not raw or len(raw) > MAX_ASSET_BYTES:
+        raise HTTPException(status_code=400, detail="Image must be non-empty and under 5 MB")
+
+    ext, mime = _ALLOWED_IMAGE_EXT[content_type]
+    filename = f"{uuid.uuid4().hex}{ext}"
+    s3_key = f"vault/{user.uid}/assets/{filename}"
+    store.put_object(s3_key, raw)
+
+    url = f"/api/v1/vault/assets/{user.uid}/{filename}"
+    alt = re.sub(r"[^a-zA-Z0-9_-]+", "-", (file.filename or "diagram").rsplit(".", 1)[0]).strip("-") or "diagram"
+    return {"url": url, "markdown": f"![{alt}]({url})", "mime": mime, "size": len(raw)}
+
+
+@router.get("/assets/{owner_uid}/{filename}")
+async def get_vault_asset(
+    owner_uid: str,
+    filename: str,
+    store: BlobStore = Depends(get_blob_store),
+):
+    if not _SAFE_ASSET_NAME.match(owner_uid) or not _SAFE_ASSET_NAME.match(filename):
+        raise HTTPException(status_code=400, detail="Invalid asset path")
+
+    raw = store.get_object(f"vault/{owner_uid}/assets/{filename}")
+    if raw is None:
+        raise HTTPException(status_code=404, detail="Asset not found")
+
+    ext = filename.rsplit(".", 1)[-1].lower()
+    mime = {
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "webp": "image/webp",
+        "gif": "image/gif",
+    }.get(ext, "application/octet-stream")
+    return Response(content=raw, media_type=mime, headers={"Cache-Control": "public, max-age=31536000"})
 
 
 @router.delete("/notes/{note_id}")

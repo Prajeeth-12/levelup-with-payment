@@ -101,6 +101,8 @@ class Skill(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     is_canonical: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
+    category: Mapped[Optional["SkillCategory"]] = relationship()
+
 
 class UserSkill(Base):
     __tablename__ = "user_skills"

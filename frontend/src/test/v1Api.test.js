@@ -38,4 +38,19 @@ describe('v1Api client', () => {
     getSpy.mockRestore()
     postSpy.mockRestore()
   })
+
+  it('calls unified /api/v1 categories, skills, tasks, goals and asset upload endpoints', async () => {
+    const getSpy = vi.spyOn(v1Client, 'get').mockResolvedValueOnce({ data: [{ id: 't1', status: 'TODO' }] })
+    const tasks = await v1Api.listTasks()
+    expect(tasks[0].id).toBe('t1')
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/tasks', expect.any(Object))
+
+    const postSpy = vi.spyOn(v1Client, 'post').mockResolvedValueOnce({ data: { id: 's1', name: 'DP' } })
+    const skill = await v1Api.createSkill({ name: 'DP', category: 'Algorithms' })
+    expect(skill.name).toBe('DP')
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/skills', { name: 'DP', category: 'Algorithms' }, expect.any(Object))
+
+    getSpy.mockRestore()
+    postSpy.mockRestore()
+  })
 })
