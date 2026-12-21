@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.domain.enums import PlanCode
 from app.domain.models import Base, Plan
 from app.repositories.billing_repo import BillingRepository
+from app.repositories.vault_repo import VaultRepository
 from app.repositories.learning_repos import (
     ActivityRepository,
     GoalRepository,
@@ -54,6 +55,7 @@ class UnitOfWork:
         self.portfolio = PortfolioRepository(self.session)
         self.activities = ActivityRepository(self.session)
         self.billing = BillingRepository(self.session)
+        self.vault = VaultRepository(self.session)
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> None:

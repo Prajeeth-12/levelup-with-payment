@@ -57,3 +57,7 @@ frontend/build/
 .coverage
 htmlcov/
 .pytest_cache/
+
+
+# Local Vault BlobStore
+.vault_blobs/

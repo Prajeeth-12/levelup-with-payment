@@ -19,6 +19,7 @@ from app.modules.profiles.router import router as v1_profiles_router
 from app.modules.roadmaps.router import router as v1_roadmaps_router
 from app.modules.skills.router import router as v1_skills_router
 from app.modules.tasks.router import router as v1_tasks_router
+from app.modules.vault.router import router as v1_vault_router
 from app.routes.career import router as career_router
 from app.routes.students import router as students_router
 from app.routes.progress import router as progress_router
@@ -106,6 +107,7 @@ app.include_router(v1_roadmaps_router)
 app.include_router(v1_billing_router)
 app.include_router(v1_ai_coach_router)
 app.include_router(v1_portfolio_router)
+app.include_router(v1_vault_router)
 app.include_router(career_router)
 app.include_router(students_router)
 app.include_router(progress_router)

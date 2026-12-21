@@ -333,3 +333,48 @@ class ActivityLog(Base):
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class VaultNote(Base):
+    __tablename__ = "vault_notes"
+    __table_args__ = (
+        UniqueConstraint("user_id", "file_path", name="uq_vault_note_path"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_skill_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("user_skills.id", ondelete="SET NULL"), nullable=True
+    )
+    file_path: Mapped[str] = mapped_column(String(300), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    s3_key: Mapped[str] = mapped_column(String(400), nullable=False)
+    tags_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    open_tasks_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    content_excerpt: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    outgoing_links: Mapped[list["NoteLink"]] = relationship(
+        foreign_keys="NoteLink.source_note_id",
+        back_populates="source_note",
+        cascade="all, delete-orphan",
+    )
+
+
+class NoteLink(Base):
+    __tablename__ = "note_links"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    source_note_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("vault_notes.id", ondelete="CASCADE"), nullable=False
+    )
+    target_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    target_note_id: Mapped[Optional[str]] = mapped_column(
+        String(64), ForeignKey("vault_notes.id", ondelete="SET NULL"), nullable=True
+    )
+
+    source_note: Mapped["VaultNote"] = relationship(
+        foreign_keys=[source_note_id], back_populates="outgoing_links"
+    )

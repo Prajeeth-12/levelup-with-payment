@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     RAZORPAY_KEY_SECRET: str = ""
     RAZORPAY_WEBHOOK_SECRET: str = ""
 
+    # Cloud / Blob Storage (S3 in AWS, local disk in dev)
+    VAULT_STORAGE_BACKEND: str = "local"
+    VAULT_LOCAL_DIR: str = "./.vault_blobs"
+    S3_BUCKET: str = ""
+    AWS_REGION: str = "us-east-1"
+
     ALLOWED_ORIGINS_RAW: str = (
         "http://localhost:5173,http://localhost:3000,"
         "http://127.0.0.1:3000,http://127.0.0.1:5173,"
