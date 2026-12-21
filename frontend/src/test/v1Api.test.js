@@ -19,4 +19,23 @@ describe('v1Api client', () => {
     expect(getSpy).toHaveBeenCalledWith('/api/v1/u/alex')
     getSpy.mockRestore()
   })
+
+  it('calls knowledge graph and vault sync endpoints', async () => {
+    const getSpy = vi.spyOn(v1Client, 'get').mockResolvedValueOnce({
+      data: { nodes: [{ id: 'note:1' }], links: [] },
+    })
+    const graph = await v1Api.getGraph('all')
+    expect(graph.nodes[0].id).toBe('note:1')
+    expect(getSpy).toHaveBeenCalledWith('/api/v1/graph?mode=all', expect.any(Object))
+
+    const postSpy = vi.spyOn(v1Client, 'post').mockResolvedValueOnce({
+      data: { added: 1, updated: 0, skipped: 0, deleted: 0 },
+    })
+    const syncRes = await v1Api.syncVaultFiles([{ file_path: 'A.md', content: '# A' }], true)
+    expect(syncRes.added).toBe(1)
+    expect(postSpy).toHaveBeenCalledWith('/api/v1/vault/sync', { files: [{ file_path: 'A.md', content: '# A' }], prune: true }, expect.any(Object))
+
+    getSpy.mockRestore()
+    postSpy.mockRestore()
+  })
 })

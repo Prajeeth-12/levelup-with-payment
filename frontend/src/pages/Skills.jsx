@@ -1,13 +1,15 @@
-import React, { useMemo, useState } from 'react'
+import React, { lazy, Suspense, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, X, Layers3, Target, ArrowRight, BookOpen, Trash2, Zap, CheckCircle2 } from 'lucide-react'
+import { Plus, X, Layers3, Target, Trash2, Zap, CheckCircle2, Network } from 'lucide-react'
 import { AppShell } from '../components/layout/AppShell'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SkillCard } from '../components/learning/SkillCard'
 import ConfirmModal from '../components/ConfirmModal'
 import { useSkills } from '../contexts/SkillContext'
 import { useGoals } from '../contexts/GoalContext'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
+
+const KnowledgeGraphPanel = lazy(() => import('../components/vault/KnowledgeGraphPanel'))
 
 const emptyCategory = { name: '', description: '' }
 const emptySkill = {
@@ -46,6 +48,7 @@ const Skills = () => {
   const { goals = [], addGoal, editGoal, removeGoal } = useGoals()
   const [goalTitle, setGoalTitle] = useState('')
   const [showGoalInput, setShowGoalInput] = useState(false)
+  const [viewMode, setViewMode] = useState('cards')
   
   const [showCategoryForm, setShowCategoryForm] = useState(false)
   const [showSkillForm, setShowSkillForm]       = useState(false)
@@ -125,6 +128,26 @@ const Skills = () => {
           subtitle="Set your target goals, group skills by category, and track your mastery." 
           actions={
             <>
+              <div className="inline-flex p-1 rounded-2xl bg-secondary border border-border gap-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    viewMode === 'cards' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground'
+                  }`}
+                >
+                  <Layers3 className="w-3.5 h-3.5" /> Cards
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('graph')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                    viewMode === 'graph' ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground'
+                  }`}
+                >
+                  <Network className="w-3.5 h-3.5 text-orange-500" /> Graph & Vault
+                </button>
+              </div>
               <button 
                 onClick={() => setShowGoalInput((v) => !v)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-semibold bg-secondary hover:bg-secondary/80 text-foreground border border-border transition-all"
@@ -212,7 +235,11 @@ const Skills = () => {
         </div>
       )}
       
-      {loading ? (
+      {viewMode === 'graph' ? (
+        <Suspense fallback={<div className="py-16 text-center text-xs text-muted-foreground">Loading Knowledge Graph...</div>}>
+          <KnowledgeGraphPanel onOpenSkill={(skillId) => navigate(`/skills/${skillId}`)} />
+        </Suspense>
+      ) : loading ? (
         <div className="flex items-center justify-center py-16">
           <div className="animate-spin rounded-full h-8 w-8 border-2 border-border border-t-orange-600" />
         </div>
