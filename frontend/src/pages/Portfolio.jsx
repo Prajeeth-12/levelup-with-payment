@@ -201,9 +201,9 @@ const Portfolio = () => {
           </div>
         </div>
 
-        {/* Portfolio Stats Bar (.pk-cycle) */}
-        <div className="pk-cycle">
-          <div className="pk-stat pr-4 sm:pr-6 sm:border-r border-border">
+        {/* Portfolio Stats Bar */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 p-5 sm:p-6 rounded-3xl bg-card border border-border shadow-xs">
+          <div className="pk-stat pr-4 sm:pr-6 sm:border-r border-border/70">
             <span className="pk-stat-label">TOTAL SKILLS</span>
             <div className="pk-stat-val">
               <span>{stats.totalSkills}</span>
@@ -211,7 +211,7 @@ const Portfolio = () => {
             </div>
           </div>
 
-          <div className="pk-stat">
+          <div className="pk-stat sm:pr-6 sm:border-r border-border/70">
             <span className="pk-stat-label">COMPLETED</span>
             <div className="pk-stat-val text-emerald-600 dark:text-emerald-400">
               <span>{stats.completedSkills}</span>
@@ -219,7 +219,7 @@ const Portfolio = () => {
             </div>
           </div>
 
-          <div className="pk-stat">
+          <div className="pk-stat pr-4 sm:pr-6 sm:border-r border-border/70">
             <span className="pk-stat-label">IN PROGRESS</span>
             <div className="pk-stat-val text-blue-600 dark:text-blue-400">
               <span>{stats.inProgressSkills}</span>

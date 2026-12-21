@@ -220,7 +220,7 @@ export const LearningRecommender = ({ embedded = false }) => {
   const Shell = embedded ? React.Fragment : AppShell
   return (
     <Shell>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <div className={`page-container space-y-6 sm:space-y-7 animate-fade-slide-in ${embedded ? '!pt-5' : ''}`}>
         <PageHeader
           title="AI-Powered Personalized Learning Path Recommender"
           subtitle="Synthesize hyper-personalized learning trajectories calibrated to your skills, available hours, and career aspirations."

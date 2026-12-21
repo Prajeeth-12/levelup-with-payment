@@ -340,27 +340,29 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
   const Shell = embedded ? React.Fragment : AppShell
   return (
     <Shell>
-      <div className="page-container space-y-8 animate-fade-slide-in max-w-5xl">
+      <div className={`page-container space-y-6 sm:space-y-7 animate-fade-slide-in ${embedded ? '!pt-5' : ''}`}>
         
         {/* Header */}
-        <div className="space-y-1.5">
-          <p className="text-[10px] font-bold tracking-[0.24em] uppercase text-muted-foreground">
-            AI TUTOR • JD & RESUME MATCH
-          </p>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-foreground">
-            Match your resume to any <span className="font-serif italic font-normal text-orange-600 dark:text-orange-400">job description</span>.
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
-            Upload your resume to discover verified proficiencies, identify missing gaps, and generate a step-by-step learning tutor plan.
-          </p>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold tracking-[0.24em] uppercase text-muted-foreground">
+              AI TUTOR • JD & RESUME MATCH
+            </p>
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+              Match your resume to any <span className="font-serif italic font-normal text-orange-600 dark:text-orange-400">job description</span>.
+            </h1>
+            <p className="text-xs sm:text-sm text-muted-foreground max-w-3xl leading-relaxed">
+              Upload your resume to discover verified proficiencies, identify missing gaps, and generate a step-by-step learning tutor plan.
+            </p>
+          </div>
         </div>
 
         {/* ── 2-Step Intake Grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           
           {/* Step 1: Resume Upload Box */}
-          <div className="lg:col-span-5 card-surface p-6 flex flex-col justify-between space-y-4">
-            <div>
+          <div className="lg:col-span-5 card-surface p-6 sm:p-7 flex flex-col justify-between gap-5">
+            <div className="flex flex-col flex-1">
               <div className="flex items-center gap-2 mb-1">
                 <span className="w-5 h-5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[11px] font-bold flex items-center justify-center">
                   1
@@ -376,7 +378,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
                 onDragLeave={() => setDragOver(false)}
                 onDrop={handleDrop}
                 onClick={() => document.getElementById('resume-file-input').click()}
-                className={`relative cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition-all ${
+                className={`relative cursor-pointer rounded-2xl border-2 border-dashed p-6 text-center transition-all flex-1 min-h-[210px] flex flex-col items-center justify-center ${
                   dragOver
                     ? 'border-orange-500 bg-orange-500/5'
                     : file
@@ -448,8 +450,8 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
           </div>
 
           {/* Step 2: Target Criteria Box */}
-          <div className="lg:col-span-7 card-surface p-6 flex flex-col justify-between space-y-4">
-            <div>
+          <div className="lg:col-span-7 card-surface p-6 sm:p-7 flex flex-col justify-between gap-5">
+            <div className="flex flex-col flex-1">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 font-mono text-[11px] font-bold flex items-center justify-center">
@@ -494,13 +496,13 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
 
               {/* Tab Contents */}
               {jdMode === 'custom' && (
-                <div>
+                <div className="flex-1 flex flex-col">
                   <textarea
-                    rows={6}
+                    rows={8}
                     value={jdText}
                     onChange={(e) => setJdText(e.target.value)}
                     placeholder="Paste full job description, required qualifications, and technical responsibilities here..."
-                    className="w-full rounded-2xl border border-border bg-secondary/30 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground p-3.5 resize-none focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                    className="w-full flex-1 min-h-[195px] rounded-2xl border border-border bg-secondary/30 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground p-4 resize-none focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                   />
                 </div>
               )}
@@ -598,8 +600,8 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
               className="space-y-6 pt-4"
             >
               {/* Match Stat Cycle Bar */}
-              <div className="pk-cycle">
-                <div className="pk-stat pr-4 sm:pr-6 sm:border-r border-border">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 p-5 sm:p-6 rounded-3xl bg-card border border-border shadow-xs">
+                <div className="pk-stat pr-4 lg:border-r border-border">
                   <span className="pk-stat-label">MATCH SCORE</span>
                   <div className="pk-stat-val text-orange-600 dark:text-orange-400 font-mono">
                     <span>{Math.round(result.match_percentage)}%</span>
@@ -607,7 +609,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
                   </div>
                 </div>
 
-                <div className="pk-stat pr-4 sm:pr-6 sm:border-r border-border">
+                <div className="pk-stat pr-4 lg:border-r border-border">
                   <span className="pk-stat-label">JOB READINESS</span>
                   <div className="pk-stat-val text-emerald-600 dark:text-emerald-400 font-mono">
                     <span>{Math.round(result.job_readiness_score)}%</span>
@@ -615,7 +617,7 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
                   </div>
                 </div>
 
-                <div className="pk-stat pr-4 sm:pr-6 sm:border-r border-border">
+                <div className="pk-stat pr-4 lg:border-r border-border">
                   <span className="pk-stat-label">VERIFIED IN RESUME</span>
                   <div className="pk-stat-val text-blue-600 dark:text-blue-400 font-mono">
                     <span>{result.matched_skills?.length || 0}</span>

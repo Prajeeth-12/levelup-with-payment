@@ -21,8 +21,8 @@ const Planner = () => {
 
   return (
     <AppShell>
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
-        <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1">
+      <div className="page-container !pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="inline-flex p-1 rounded-2xl bg-secondary/80 border border-border gap-1 w-fit">
           <button
             type="button"
             onClick={() => setTab('gap')}
