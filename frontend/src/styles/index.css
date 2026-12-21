@@ -271,6 +271,30 @@
     @apply focus:border-ring/20 focus:ring-2 focus:ring-ring/10;
     @apply disabled:cursor-not-allowed disabled:opacity-50;
   }
+  textarea.input-base {
+    height: auto;
+    min-height: 7rem;
+  }
+
+  /* ── Cloud Vault Markdown Viewer ── */
+  .vault-markdown {
+    @apply text-[13px] leading-relaxed text-foreground space-y-2.5 break-words;
+  }
+  .vault-markdown h1 { @apply text-lg font-bold tracking-tight text-foreground pt-1 pb-1 border-b border-border; }
+  .vault-markdown h2 { @apply text-base font-bold tracking-tight text-foreground pt-2; }
+  .vault-markdown h3 { @apply text-sm font-bold text-foreground pt-1.5; }
+  .vault-markdown p { @apply text-[13px] leading-relaxed text-foreground/90; }
+  .vault-markdown ul { @apply list-disc pl-5 space-y-1; }
+  .vault-markdown ol { @apply list-decimal pl-5 space-y-1; }
+  .vault-markdown li { @apply text-[13px] text-foreground/90; }
+  .vault-markdown code { @apply px-1.5 py-0.5 rounded bg-secondary font-mono text-[11.5px] text-orange-600 dark:text-orange-400; }
+  .vault-markdown pre { @apply p-3 rounded-xl bg-secondary/80 border border-border overflow-x-auto font-mono text-[11.5px]; }
+  .vault-markdown pre code { @apply bg-transparent p-0 text-foreground; }
+  .vault-markdown blockquote { @apply pl-3 border-l-2 border-orange-500/60 text-muted-foreground italic; }
+  .vault-markdown table { @apply w-full border-collapse text-xs my-2; }
+  .vault-markdown th { @apply text-left font-bold bg-secondary/80 border border-border px-2.5 py-1.5; }
+  .vault-markdown td { @apply border border-border px-2.5 py-1.5 align-top; }
+  .vault-markdown a { @apply text-orange-600 dark:text-orange-400 underline underline-offset-2; }
   .label-base {
     @apply block text-sm font-medium text-foreground mb-1.5;
   }
