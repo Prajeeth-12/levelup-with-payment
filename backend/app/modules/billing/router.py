@@ -5,13 +5,24 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from app.adapters.payment.gateway import PaymentGateway, get_payment_gateway
+from app.core.config import settings
 from app.core.database import UnitOfWork, get_uow
 from app.core.quotas import _current_period_ym
 from app.core.security import AuthUser, get_current_user
 from app.domain.enums import PaymentStatus, PlanCode, SubscriptionStatus
 from app.domain.models import ActivityLog, PaymentTransaction, Subscription
 
-router = APIRouter(prefix="/api/v1/billing", tags=["Billing"])
+
+def _require_billing_enabled() -> None:
+    if not settings.BILLING_ENABLED:
+        raise HTTPException(status_code=404, detail="Billing is disabled")
+
+
+router = APIRouter(
+    prefix="/api/v1/billing",
+    tags=["Billing"],
+    dependencies=[Depends(_require_billing_enabled)],
+)
 
 
 class CheckoutIn(BaseModel):

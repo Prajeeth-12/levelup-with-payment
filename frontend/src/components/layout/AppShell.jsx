@@ -19,7 +19,6 @@ const NAV_MAIN = [
 ]
 
 const NAV_BOTTOM = [
-  { to: '/pricing', label: 'Pro Plan', icon: Sparkles },
   { to: '/profile', label: 'Account',  icon: User },
 ]
 

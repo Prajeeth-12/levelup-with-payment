@@ -142,7 +142,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       const res = await v1Api.generateVaultQuiz(activeNote.id)
       setQuizResult(res)
     } catch (err) {
-      toast?.error?.(err?.response?.data?.detail || 'Pro subscription required for Vault Quiz')
+      toast?.error?.(err?.response?.data?.detail || 'Could not generate Vault Quiz')
     } finally {
       setBusy(false)
     }
@@ -156,7 +156,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       const res = await v1Api.askVault(askQuestion.trim())
       setAskResult(res)
     } catch (err) {
-      toast?.error?.(err?.response?.data?.detail || 'Pro subscription required for Vault AI Ask')
+      toast?.error?.(err?.response?.data?.detail || 'Could not run Vault AI Ask')
     } finally {
       setBusy(false)
     }
@@ -286,7 +286,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
 
           <form onSubmit={handleAskVault} className="pt-3 border-t border-border space-y-2">
             <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-orange-500" /> Ask Your Vault (Pro)
+              <Sparkles className="w-3 h-3 text-orange-500" /> Ask Your Vault
             </label>
             <div className="flex gap-1.5">
               <input
@@ -433,7 +433,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
                       disabled={busy}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-600 text-white text-xs font-bold"
                     >
-                      <Sparkles className="w-3.5 h-3.5" /> Quiz Me (Pro)
+                      <Sparkles className="w-3.5 h-3.5" /> Quiz Me
                     </button>
                   </div>
 

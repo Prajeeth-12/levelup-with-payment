@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from fastapi import Depends, HTTPException
 
+from app.core.config import settings
 from app.core.database import UnitOfWork, get_uow
 from app.core.security import AuthUser, get_current_user
 from app.domain.models import UsageQuota
@@ -18,6 +19,8 @@ class QuotaGuard:
         user: AuthUser = Depends(get_current_user),
         uow: UnitOfWork = Depends(get_uow),
     ) -> AuthUser:
+        if not settings.BILLING_ENABLED:
+            return user
         plan = uow.billing.get_effective_plan(user.uid)
         if not plan or not plan.ai_features_enabled:
             raise HTTPException(
@@ -28,6 +31,8 @@ class QuotaGuard:
 
     @staticmethod
     async def check_active_roadmap_limit(uow: UnitOfWork, user_id: str) -> None:
+        if not settings.BILLING_ENABLED:
+            return
         plan = uow.billing.get_effective_plan(user_id)
         if not plan or plan.max_active_roadmaps is None:
             return
@@ -48,7 +53,7 @@ class QuotaGuard:
             uow.session.add(quota)
             uow.session.flush()
 
-        limit = plan.monthly_gap_limit if (plan and feature_key == "gap_analysis") else None
+        limit = plan.monthly_gap_limit if (settings.BILLING_ENABLED and plan and feature_key == "gap_analysis") else None
         if limit is not None and quota.used_count >= limit:
             raise HTTPException(
                 status_code=402,

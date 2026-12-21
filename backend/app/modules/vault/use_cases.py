@@ -4,6 +4,7 @@ from typing import Iterable, List, Optional
 from fastapi import HTTPException
 
 from app.adapters.storage.blob_store import BlobStore
+from app.core.config import settings
 from app.core.database import UnitOfWork
 from app.domain.markdown_parser import ParsedMarkdown, parse_markdown
 from app.domain.models import ActivityLog, NoteLink, VaultNote
@@ -48,15 +49,16 @@ class SyncVaultUseCase:
             incoming_paths.add(parsed.file_path)
             parsed_items.append((parsed, item.content))
 
-        # Enforce Free tier 20-note limit
-        plan = self.uow.billing.get_effective_plan(user_id)
-        if plan and not plan.ai_features_enabled:
-            projected = len(incoming_paths) if prune else len(set(existing_notes) | incoming_paths)
-            if projected > FREE_VAULT_NOTE_LIMIT:
-                raise HTTPException(
-                    status_code=402,
-                    detail=f"Free tier supports up to {FREE_VAULT_NOTE_LIMIT} synced vault notes. Upgrade to Pro for unlimited notes.",
-                )
+        # Enforce Free tier 20-note limit when billing is enabled
+        if settings.BILLING_ENABLED:
+            plan = self.uow.billing.get_effective_plan(user_id)
+            if plan and not plan.ai_features_enabled:
+                projected = len(incoming_paths) if prune else len(set(existing_notes) | incoming_paths)
+                if projected > FREE_VAULT_NOTE_LIMIT:
+                    raise HTTPException(
+                        status_code=402,
+                        detail=f"Free tier supports up to {FREE_VAULT_NOTE_LIMIT} synced vault notes. Upgrade to Pro for unlimited notes.",
+                    )
 
         added = updated = skipped = deleted = 0
         pending_links: list[tuple[VaultNote, List[str]]] = []

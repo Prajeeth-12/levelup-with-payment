@@ -17,7 +17,8 @@ class Settings(BaseSettings):
     BYPASS_AUTH: bool = False
     DEV_BYPASS_UID: str = "dev-bypass-user"
 
-    # External Providers
+    # External Providers & Feature Flags
+    BILLING_ENABLED: bool = False
     PAYMENT_GATEWAY: str = "mock"
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""

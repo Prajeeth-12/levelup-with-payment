@@ -12,7 +12,6 @@ const Skills = lazy(() => import('./pages/Skills'))
 const SkillDetail = lazy(() => import('./pages/SkillDetail'))
 const Portfolio = lazy(() => import('./pages/Portfolio'))
 const Tasks = lazy(() => import('./pages/Tasks'))
-const Pricing = lazy(() => import('./pages/Pricing'))
 const PublicPortfolio = lazy(() => import('./pages/PublicPortfolio'))
 const Planner = lazy(() => import('./pages/Planner'))
 
@@ -117,7 +116,7 @@ function App() {
         />
         <Route
           path="/pricing"
-          element={user ? <Pricing /> : <Navigate to="/login" />}
+          element={<Navigate to="/dashboard" replace />}
         />
         <Route
           path="/u/:username"

@@ -111,7 +111,9 @@ async def test_vault_search_extract_tasks_and_zip_export(phase_b_client):
 
 
 @pytest.mark.asyncio
-async def test_vault_ai_quiz_and_ask_require_pro_and_ground_in_notes(phase_b_client):
+async def test_vault_ai_quiz_and_ask_require_pro_and_ground_in_notes(phase_b_client, monkeypatch):
+    from app.core import config
+
     client, upgrade_to_pro = phase_b_client
 
     await client.put(
@@ -121,7 +123,13 @@ async def test_vault_ai_quiz_and_ask_require_pro_and_ground_in_notes(phase_b_cli
     notes = (await client.get("/api/v1/vault/notes")).json()
     note_id = notes[0]["id"]
 
-    # Free user blocked with 402
+    # When BILLING_ENABLED is False, Vault AI endpoints work openly and billing returns 404
+    monkeypatch.setattr(config.settings, "BILLING_ENABLED", False)
+    assert (await client.get("/api/v1/billing/plans")).status_code == 404
+    assert (await client.post("/api/v1/ai-coach/vault-quiz", json={"note_id": note_id})).status_code == 200
+
+    # When BILLING_ENABLED is True, Free user is blocked with 402
+    monkeypatch.setattr(config.settings, "BILLING_ENABLED", True)
     assert (await client.post("/api/v1/ai-coach/vault-quiz", json={"note_id": note_id})).status_code == 402
     assert (await client.post("/api/v1/ai-coach/vault-ask", json={"question": "How do transactions work?"})).status_code == 402
 

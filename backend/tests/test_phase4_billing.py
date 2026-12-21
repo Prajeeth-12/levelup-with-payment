@@ -23,6 +23,7 @@ async def billing_client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(security.settings, "ENV", "development")
     monkeypatch.setattr(security.settings, "BYPASS_AUTH", True)
+    monkeypatch.setattr(security.settings, "BILLING_ENABLED", True)
     monkeypatch.setattr(security.settings, "PAYMENT_GATEWAY", "mock")
     app.dependency_overrides[database.get_uow] = _override_uow
     app.dependency_overrides[get_llm_provider] = lambda: MockLLMProvider({"topic": "FastAPI", "questions": [{"q": "Test?"}]})
