@@ -49,6 +49,9 @@ def _ensure_schema_columns(engine: Engine) -> None:
         "vault_notes": {
             "task_id": "VARCHAR(64)",
         },
+        "gap_analyses": {
+            "result_payload": "JSON DEFAULT '{}'",
+        },
     }
     inspector = inspect(engine)
     existing_tables = set(inspector.get_table_names())

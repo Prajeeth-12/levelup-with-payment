@@ -12,8 +12,9 @@ import {
   XCircle, Target, BookOpen, ChevronDown, ChevronUp,
   AlertCircle, Loader2, ExternalLink, Play, BookMarked, Code2,
   Box, Layers, Cloud, Brain, Cpu, Monitor, Server,
-  Smartphone, GitBranch, Map, ArrowRight, Compass, Sparkles, X, Check
+  Smartphone, GitBranch, Map, ArrowRight, Compass, Sparkles, Trash2, X, Check
 } from 'lucide-react'
+import { v1Api } from '../services/v1Api'
 
 const API_URL = import.meta.env.VITE_API_URL || ''
 
@@ -191,6 +192,39 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
   const [dragOver, setDragOver] = useState(false)
   const [adoptLoading, setAdoptLoading] = useState(false)
   const [adoptDone, setAdoptDone] = useState(false)
+  const [savedRuns, setSavedRuns] = useState([])
+
+  const cacheKey = () => {
+    const uid = getEffectiveUser()?.uid || 'dev-bypass-user'
+    return `levelup_last_gap_${uid}`
+  }
+
+  const persistLocalResult = (data) => {
+    try {
+      if (data) localStorage.setItem(cacheKey(), JSON.stringify(data))
+      else localStorage.removeItem(cacheKey())
+    } catch {}
+  }
+
+  const loadSavedRuns = async (autoRestore = false) => {
+    try {
+      const runs = await v1Api.listGapAnalyses()
+      const list = Array.isArray(runs) ? runs : []
+      setSavedRuns(list)
+      if (autoRestore && list.length > 0 && list[0]?.result) {
+        setResult((prev) => prev || list[0].result)
+        persistLocalResult(list[0].result)
+      }
+    } catch {}
+  }
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(cacheKey())
+      if (cached) setResult(JSON.parse(cached))
+    } catch {}
+    loadSavedRuns(true)
+  }, [])
 
   const handleFile = (f) => {
     if (!f) return
@@ -244,6 +278,8 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
         headers: { Authorization: `Bearer ${token}` }
       })
       setResult(data)
+      persistLocalResult(data)
+      loadSavedRuns(false)
     } catch (err) {
       if (err.response?.status === 401) {
         try {
@@ -258,6 +294,8 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
               headers: { Authorization: `Bearer ${retryToken}` }
             })
             setResult(data)
+            persistLocalResult(data)
+            loadSavedRuns(false)
             return
           }
         } catch (retryErr) {
@@ -283,11 +321,14 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
         ? activeJdText.charAt(0).toUpperCase() + activeJdText.slice(1) + ' Roadmap'
         : 'Skill Gap Roadmap'
 
+      const token = await getEffectiveIdToken()
       // 1. Post to backend
       await axios.post(`${API_URL}/api/v1/adopt-roadmap`, {
         gap_analysis: result,
         roadmap_title: title,
         user_id: effectiveUserId,
+      }, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       })
 
       // 2. Add missing skills to local context
@@ -589,6 +630,55 @@ const SkillGapAnalyzer = ({ embedded = false }) => {
             </button>
           </div>
         </div>
+
+        {/* ── Saved Runs Bar ── */}
+        {savedRuns.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-card border border-border text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-muted-foreground shrink-0">Saved Analyses:</span>
+              <select
+                aria-label="Select saved skill gap analysis"
+                value={result?.id || savedRuns[0]?.id || ''}
+                onChange={(e) => {
+                  const chosen = savedRuns.find((r) => r.id === e.target.value)
+                  if (chosen?.result) {
+                    setResult(chosen.result)
+                    setAdoptDone(false)
+                    persistLocalResult(chosen.result)
+                  }
+                }}
+                className="h-8 px-2.5 rounded-xl bg-secondary/70 border border-border text-foreground font-semibold max-w-xs sm:max-w-md outline-none cursor-pointer"
+              >
+                {savedRuns.map((run) => (
+                  <option key={run.id} value={run.id}>
+                    {run.target_role} • {Math.round(run.match_score)}% ({run.resume_name})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {(result?.id || savedRuns[0]?.id) && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const targetId = result?.id || savedRuns[0]?.id
+                  if (!targetId) return
+                  try {
+                    await v1Api.deleteGapAnalysis(targetId)
+                    const next = savedRuns.filter((r) => r.id !== targetId)
+                    setSavedRuns(next)
+                    const fallback = next[0]?.result || null
+                    setResult(fallback)
+                    persistLocalResult(fallback)
+                  } catch {}
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                title="Delete selected analysis"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Remove
+              </button>
+            )}
+          </div>
+        )}
 
         {/* ── Match Results Section ── */}
         <AnimatePresence>

@@ -151,6 +151,7 @@ class GapAnalysis(Base):
     target_role: Mapped[str] = mapped_column(String(160), nullable=False)
     match_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     missing_skills: Mapped[list[Any]] = mapped_column(JSON, default=list, nullable=False)
+    result_payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 

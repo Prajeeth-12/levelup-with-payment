@@ -100,6 +100,12 @@ export const v1Api = {
   deleteGoal: async (id) =>
     (await v1Client.delete(`/api/v1/goals/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
 
+  // Skill Gap Analyzer history (RDS / SQL)
+  listGapAnalyses: async () =>
+    (await v1Client.get('/api/v1/gap-analyses', { headers: await authHeaders() })).data,
+  deleteGapAnalysis: async (id) =>
+    (await v1Client.delete(`/api/v1/gap-analyses/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
+
   // Cloud Chat History (BlobStore-backed)
   getChatHistory: async () =>
     (await v1Client.get('/api/v1/chat/history', { headers: await authHeaders() })).data,

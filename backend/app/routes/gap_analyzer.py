@@ -22,8 +22,12 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from sqlalchemy import select
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.core.database import UnitOfWork, get_uow
+from app.core.security import AuthUser, get_current_user
+from app.domain.models import GapAnalysis
 from app.utils.auth import get_optional_firebase_token
 
 limiter = Limiter(key_func=get_remote_address)
@@ -68,6 +72,9 @@ class LearningVelocity(BaseModel):
 
 
 class GapAnalysisResponse(BaseModel):
+    id:                  Optional[str] = None
+    target_role:         Optional[str] = None
+    resume_name:         Optional[str] = None
     match_percentage:    float = Field(..., example=62.5)
     job_readiness_score: float = Field(..., example=73.0)
     matched_skills:      List[str]
@@ -104,6 +111,7 @@ async def analyze_skill_gap(
                                        description="Study hours available per week"),
     # ── Auth: extracts user_id from Bearer token (no Firebase Storage needed)
     user_id: Optional[str] = Depends(get_optional_firebase_token),
+    uow: UnitOfWork = Depends(get_uow),
 ):
     # ── 1. Validate inputs ────────────────────────────────────────────────────
     if not jd_text.strip():
@@ -149,7 +157,10 @@ async def analyze_skill_gap(
     )
 
     # ── 6. Compose response ───────────────────────────────────────────────────
+    target_role = (jd_text.strip().splitlines()[0].strip() if jd_text.strip() else "Target Role")[:120] or "Target Role"
     response_payload = {
+        "target_role":         target_role,
+        "resume_name":         resume_file.filename or "resume",
         "match_percentage":    match_result["match_percentage"],
         "job_readiness_score": match_result["job_readiness_score"],
         "matched_skills":      match_result["matched_skills"],
@@ -157,11 +168,72 @@ async def analyze_skill_gap(
         "learning_velocity":   velocity,
     }
 
-    # ── 7. Persist to Firestore asynchronously (non-blocking BackgroundTask) ──
+    # ── 7. Persist to SQL (RDS/SQLite) + optional Firestore mirror ────────────
     if user_id:
+        uow.users.ensure_user(user_id)
+        ga = GapAnalysis(
+            user_id=user_id,
+            target_role=target_role,
+            match_score=float(match_result["match_percentage"]),
+            missing_skills=list(match_result["missing_skills"]),
+            result_payload=response_payload,
+        )
+        uow.session.add(ga)
+        await uow.commit()
+        response_payload["id"] = ga.id
         background_tasks.add_task(save_gap_analysis, user_id, response_payload)
 
     return response_payload
+
+
+@router.get("/gap-analyses")
+async def list_gap_analyses(
+    user: AuthUser = Depends(get_current_user),
+    uow: UnitOfWork = Depends(get_uow),
+):
+    stmt = (
+        select(GapAnalysis)
+        .where(GapAnalysis.user_id == user.uid)
+        .order_by(GapAnalysis.created_at.desc())
+        .limit(20)
+    )
+    rows = list(uow.session.execute(stmt).scalars().all())
+    out = []
+    for row in rows:
+        payload = dict(row.result_payload or {})
+        if not payload:
+            payload = {
+                "match_percentage": row.match_score,
+                "job_readiness_score": row.match_score,
+                "matched_skills": [],
+                "missing_skills": row.missing_skills or [],
+                "learning_velocity": {"total_estimated_hours": 0, "weeks_to_readiness": 0.0, "roadmap": []},
+            }
+        payload["id"] = row.id
+        payload.setdefault("target_role", row.target_role)
+        out.append({
+            "id": row.id,
+            "target_role": row.target_role,
+            "resume_name": payload.get("resume_name") or "resume",
+            "match_score": row.match_score,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "result": payload,
+        })
+    return out
+
+
+@router.delete("/gap-analyses/{analysis_id}")
+async def delete_gap_analysis(
+    analysis_id: str,
+    user: AuthUser = Depends(get_current_user),
+    uow: UnitOfWork = Depends(get_uow),
+):
+    row = uow.session.get(GapAnalysis, analysis_id)
+    if not row or row.user_id != user.uid:
+        raise HTTPException(status_code=404, detail="Gap analysis not found")
+    uow.session.delete(row)
+    await uow.commit()
+    return {"deleted": True}
 
 
 # ─── Thread-pool helper ───────────────────────────────────────────────────────

@@ -180,3 +180,27 @@ async def test_task_study_folder_binding_graph_cluster_and_link_related(sync_cli
         l["source"] == f"note:{n1['id']}" and l["target"] == f"note:{r_old.json()['id']}" and l["kind"] == "wikilink"
         for l in r_graph2.json()["links"]
     )
+
+
+async def test_gap_analysis_persists_in_sql_and_deletes(sync_client):
+    resume_txt = b"Python FastAPI PostgreSQL Docker AWS S3 React developer with 3 years experience."
+    r_run = await sync_client.post(
+        "/api/v1/analyze-gap",
+        files={"resume_file": ("my_cv.txt", io.BytesIO(resume_txt), "text/plain")},
+        data={"jd_text": "Backend Python Engineer requiring FastAPI Kubernetes Redis", "hours_per_week": "12"},
+    )
+    assert r_run.status_code == 200
+    body = r_run.json()
+    assert body["id"]
+    assert body["resume_name"] == "my_cv.txt"
+
+    r_list = await sync_client.get("/api/v1/gap-analyses")
+    assert r_list.status_code == 200
+    runs = r_list.json()
+    assert len(runs) >= 1
+    found = next(item for item in runs if item["id"] == body["id"])
+    assert found["result"]["learning_velocity"]["roadmap"] == body["learning_velocity"]["roadmap"]
+
+    r_del = await sync_client.delete(f"/api/v1/gap-analyses/{body['id']}")
+    assert r_del.status_code == 200
+    assert all(item["id"] != body["id"] for item in (await sync_client.get("/api/v1/gap-analyses")).json())
