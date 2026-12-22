@@ -6,7 +6,7 @@ from typing import Optional
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 
@@ -14,11 +14,12 @@ import app.adapters.storage.blob_store as blob_mod
 import app.core.database as db_core
 from app.core.config import settings
 from app.core.database import UnitOfWork
-from app.domain.enums import PriorityLevel
+from app.domain.enums import PriorityLevel, TaskStatus
 from app.domain.models import McpApiKey, Task
 from app.domain.rules import slugify
 from app.modules.graph.builder import GraphBuilder
 from app.modules.mcp.router import hash_mcp_token
+from app.modules.tasks.router import apply_task_status
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
 
 _mcp_user_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("mcp_user_id", default=None)
@@ -97,6 +98,19 @@ class CreateTaskInput(BaseModel):
     estimated_minutes: Optional[int] = Field(default=None, ge=5, le=1440, description="Estimated study duration (ETD) in minutes")
     deadline: Optional[str] = Field(default=None, description="Optional ISO date/datetime deadline")
     priority: PriorityLevel = Field(default=PriorityLevel.MEDIUM, description="Priority: HIGH, MEDIUM, or LOW")
+
+
+class UpdateTaskStatusInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    task_id_or_title: str = Field(..., min_length=1, max_length=200, description="Task UUID or task title to update")
+    status: TaskStatus = Field(..., description="Target status: TODO, IN_PROGRESS, or COMPLETED")
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def coerce_status(cls, v):
+        if isinstance(v, str) and v.strip().upper() == "NOT_STARTED":
+            return TaskStatus.TODO
+        return v
 
 
 class GetGraphInput(BaseModel):
@@ -251,6 +265,39 @@ async def levelup_create_task(params: CreateTaskInput) -> str:
             "estimated_minutes": task.estimated_minutes,
             "deadline": task.deadline or "",
             "vault_folder": task.vault_folder,
+        }, indent=2)
+
+
+@mcp_server.tool(
+    name="levelup_update_task_status",
+    annotations={"title": "Update Study Task Status", "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
+)
+async def levelup_update_task_status(params: UpdateTaskStatusInput) -> str:
+    """Move or check off a study task (TODO, IN_PROGRESS, or COMPLETED) by ID or title."""
+    uid = _active_user_id()
+    needle = params.task_id_or_title.strip()
+    async with UnitOfWork(db_core.SessionLocal) as uow:
+        tasks = uow.tasks.list_by_user(uid)
+        task = next((t for t in tasks if t.id == needle), None)
+        if not task:
+            low = needle.lower()
+            task = next((t for t in tasks if (t.title or "").lower() == low), None)
+        if not task:
+            partials = [t for t in tasks if low in (t.title or "").lower()]
+            if len(partials) == 1:
+                task = partials[0]
+            elif len(partials) > 1:
+                return json.dumps({"error": "Multiple tasks match that title. Pass the exact task id.", "matches": [{"id": t.id, "title": t.title} for t in partials[:5]]})
+        if not task:
+            return json.dumps({"error": f"No task found matching '{needle}'. Call levelup_list_tasks first."})
+
+        apply_task_status(uow, uid, task, params.status)
+        await uow.commit()
+        return json.dumps({
+            "id": task.id,
+            "title": task.title,
+            "status": task.status.value,
+            "completed_at": task.completed_at.isoformat() if task.completed_at else None,
         }, indent=2)
 
 

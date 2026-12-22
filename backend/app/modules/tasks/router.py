@@ -128,6 +128,24 @@ async def create_task(
     return _serialize_task(task)
 
 
+def apply_task_status(uow: UnitOfWork, user_id: str, task: Task, new_status: TaskStatus) -> None:
+    """Apply a TaskStatus transition consistently, setting completed_at and emitting ActivityLog."""
+    prev_status = task.status
+    task.status = new_status
+    if new_status == TaskStatus.COMPLETED and prev_status != TaskStatus.COMPLETED:
+        task.completed_at = datetime.now(timezone.utc)
+        bus = DomainEventBus()
+        bus.subscribe(
+            TaskCompletedEvent,
+            lambda evt: uow.activities.add(
+                ActivityLog(user_id=evt.user_id, event_type="TASK_COMPLETED", payload={"task_id": evt.task_id})
+            ),
+        )
+        bus.publish(TaskCompletedEvent(user_id=user_id, task_id=task.id, user_skill_id=task.user_skill_id))
+    elif new_status != TaskStatus.COMPLETED:
+        task.completed_at = None
+
+
 @router.patch("/{task_id}")
 async def update_task(
     task_id: str,
@@ -139,7 +157,6 @@ async def update_task(
     if not task or task.user_id != user.uid:
         raise HTTPException(status_code=404, detail="Task not found")
 
-    prev_status = task.status
     for field in ("title", "notes", "priority", "deadline", "estimated_minutes", "vault_folder"):
         val = getattr(body, field)
         if val is not None:
@@ -149,19 +166,7 @@ async def update_task(
         task.user_skill_id = raw_sid or None
 
     if body.status is not None:
-        task.status = body.status
-        if body.status == TaskStatus.COMPLETED and prev_status != TaskStatus.COMPLETED:
-            task.completed_at = datetime.now(timezone.utc)
-            bus = DomainEventBus()
-            bus.subscribe(
-                TaskCompletedEvent,
-                lambda evt: uow.activities.add(
-                    ActivityLog(user_id=evt.user_id, event_type="TASK_COMPLETED", payload={"task_id": evt.task_id})
-                ),
-            )
-            bus.publish(TaskCompletedEvent(user_id=user.uid, task_id=task.id, user_skill_id=task.user_skill_id))
-        elif body.status != TaskStatus.COMPLETED:
-            task.completed_at = None
+        apply_task_status(uow, user.uid, task, body.status)
 
     await uow.commit()
     return _serialize_task(task)

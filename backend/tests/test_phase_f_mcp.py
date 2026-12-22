@@ -93,6 +93,7 @@ async def _run_mcp_flow(mcp_client):
     assert "levelup_search_notes" in tool_names
     assert "levelup_save_note" in tool_names
     assert "levelup_create_task" in tool_names
+    assert "levelup_update_task_status" in tool_names
 
     # Call levelup_create_task -> levelup_save_note -> levelup_read_note via MCP JSON-RPC
     r_task = await mcp_client.post(
@@ -129,6 +130,25 @@ async def _run_mcp_flow(mcp_client):
     assert r_save.status_code == 200
     save_out = json.loads(r_save.json()["result"]["content"][0]["text"])
     assert save_out["note"]["task_id"] == task_out["id"]
+
+    # Check off the task via levelup_update_task_status by title
+    r_done = await mcp_client.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "levelup_update_task_status",
+                "arguments": {"params": {"task_id_or_title": "MCP Study Session", "status": "COMPLETED"}},
+            },
+        },
+    )
+    assert r_done.status_code == 200
+    done_out = json.loads(r_done.json()["result"]["content"][0]["text"])
+    assert done_out["status"] == "COMPLETED"
+    assert done_out["completed_at"] is not None
 
     # 4. Revoke key and verify access is blocked immediately
     r_del = await mcp_client.delete(f"/api/v1/mcp/keys/{created['id']}")
