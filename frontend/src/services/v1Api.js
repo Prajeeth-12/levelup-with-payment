@@ -8,22 +8,6 @@ export const v1Client = axios.create({
 const authHeaders = getAuthHeaders
 
 export const v1Api = {
-  getPlans: async () => (await v1Client.get('/api/v1/billing/plans')).data,
-  getBillingStatus: async () =>
-    (await v1Client.get('/api/v1/billing/status', { headers: await authHeaders() })).data,
-  createCheckout: async (planCode, idempotencyKey) =>
-    (
-      await v1Client.post(
-        '/api/v1/billing/checkout',
-        { plan_code: planCode },
-        {
-          headers: {
-            ...(await authHeaders()),
-            'Idempotency-Key': idempotencyKey,
-          },
-        }
-      )
-    ).data,
   getPublicPortfolio: async (username) =>
     (await v1Client.get(`/api/v1/u/${encodeURIComponent(username)}`)).data,
   listPortfolioProjects: async () =>
@@ -36,8 +20,14 @@ export const v1Api = {
     (await v1Client.get('/api/v1/vault/notes', { headers: await authHeaders() })).data,
   getVaultNote: async (noteId) =>
     (await v1Client.get(`/api/v1/vault/notes/${encodeURIComponent(noteId)}`, { headers: await authHeaders() })).data,
-  saveVaultNote: async (filePath, content) =>
-    (await v1Client.put('/api/v1/vault/notes', { file_path: filePath, content }, { headers: await authHeaders() })).data,
+  saveVaultNote: async (filePath, content, sourceUrl = null) =>
+    (
+      await v1Client.put(
+        '/api/v1/vault/notes',
+        sourceUrl === null ? { file_path: filePath, content } : { file_path: filePath, content, source_url: sourceUrl },
+        { headers: await authHeaders() }
+      )
+    ).data,
   syncVaultFiles: async (files, prune = false) =>
     (await v1Client.post('/api/v1/vault/sync', { files, prune }, { headers: await authHeaders() })).data,
   deleteVaultNote: async (noteId) =>
@@ -111,6 +101,23 @@ export const v1Api = {
     (await v1Client.get('/api/v1/chat/history', { headers: await authHeaders() })).data,
   saveChatHistory: async (messages) =>
     (await v1Client.put('/api/v1/chat/history', { messages }, { headers: await authHeaders() })).data,
+
+  // Unified SQL / RDS Profiles & Roadmaps
+  getProfile: async () =>
+    (await v1Client.get('/api/v1/profiles/me', { headers: await authHeaders() })).data,
+  saveProfile: async (body) =>
+    (await v1Client.post('/api/v1/profiles/me', body, { headers: await authHeaders() })).data,
+
+  listRoadmaps: async () =>
+    (await v1Client.get('/api/v1/roadmaps', { headers: await authHeaders() })).data,
+  adoptRoadmap: async (body) =>
+    (await v1Client.post('/api/v1/roadmaps/adopt', body, { headers: await authHeaders() })).data,
+  activateRoadmap: async (id) =>
+    (await v1Client.post(`/api/v1/roadmaps/${encodeURIComponent(id)}/activate`, {}, { headers: await authHeaders() })).data,
+  updateRoadmapPhase: async (roadmapId, phaseIndex, status) =>
+    (await v1Client.patch(`/api/v1/roadmaps/${encodeURIComponent(roadmapId)}/phases/${phaseIndex}`, { status }, { headers: await authHeaders() })).data,
+  deleteRoadmap: async (id) =>
+    (await v1Client.delete(`/api/v1/roadmaps/${encodeURIComponent(id)}`, { headers: await authHeaders() })).data,
 
   // Custom MCP API Keys (Google / Gemini / Antigravity)
   listMcpKeys: async () =>

@@ -1,3 +1,4 @@
+import mimetypes
 from abc import ABC, abstractmethod
 from functools import lru_cache
 from pathlib import Path
@@ -76,7 +77,11 @@ class S3BlobStore(BlobStore):
         self.client = boto3.client("s3", region_name=region)
 
     def put_object(self, key: str, data: bytes) -> None:
-        self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType="text/markdown; charset=utf-8")
+        if key.lower().endswith(".md"):
+            ctype = "text/markdown; charset=utf-8"
+        else:
+            ctype = mimetypes.guess_type(key)[0] or "application/octet-stream"
+        self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=ctype)
 
     def get_object(self, key: str) -> Optional[bytes]:
         try:

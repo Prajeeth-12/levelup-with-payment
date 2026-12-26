@@ -14,13 +14,7 @@ const post = async (path, payload) => {
 }
 
 export const generateSubskills = (payload) => post('/ai/generate-subskills', payload)
-export const progressInsights = (payload) => post('/ai/progress-insights', payload)
-export const prioritySuggestions = (payload) => post('/ai/priority-suggestions', payload)
-export const taskPlan = (payload) => post('/ai/task-plan', payload)
-export const skillGap = (payload) => post('/ai/skill-gap', payload)
-export const pathOptimize = (payload) => post('/ai/path-optimize', payload)
 export const timeEstimate = (payload) => post('/ai/time-estimate', payload)
-export const weeklyReport = (payload) => post('/ai/weekly-report', payload)
 export const runOnboarding = (payload) => post('/ai/onboard', payload)
 export const sendChatMessage = (payload) => post('/ai/chat', payload)
 export const autoOrganizeTasks = (payload) => post('/ai/auto-organize-tasks', payload)

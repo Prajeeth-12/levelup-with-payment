@@ -2,7 +2,7 @@ import logging
 import os
 import json
 import firebase_admin
-from firebase_admin import credentials, firestore
+from firebase_admin import credentials
 
 logger = logging.getLogger("levelup.firebase")
 
@@ -49,8 +49,6 @@ if not firebase_admin._apps:
                 "Firebase initialization failed. Set FIREBASE_SERVICE_ACCOUNT_JSON "
                 "or FIREBASE_SERVICE_ACCOUNT_PATH."
             ) from e
-
-db = firestore.client()
 
 def init_firebase_app():
     return firebase_admin.get_app()

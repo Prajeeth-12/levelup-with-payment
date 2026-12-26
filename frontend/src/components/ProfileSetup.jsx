@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { getEffectiveUser, getEffectiveIdToken } from '../firebase';
-import axios from 'axios';
+import { getEffectiveUser } from '../firebase';
+import { v1Api } from '../services/v1Api';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -210,33 +210,25 @@ const ProfileSetup = () => {
         return;
       }
 
-      const idToken = await getEffectiveIdToken();
-
       const profileData = {
         name: formData.name,
         education: formData.education,
-        skills: formData.skills.join(', '),
-        interests: formData.interests.join(', '),
+        skills: formData.skills,
+        interests: formData.interests,
         goals: formData.goals,
-        experience: formData.experience || ''
+        target_role: formData.goals,
+        experience: formData.experience || '',
       };
 
-      const API_URL = import.meta.env.VITE_API_URL || 'https://levelup-new-backend.onrender.com';
-
-      await axios.post(
-        `${API_URL}/api/students/profile`,
-        profileData,
-        {
-          headers: {
-            'Authorization': `Bearer ${idToken}`,
-            'Content-Type': 'application/json'
-          }
-        }
-      );
+      await v1Api.saveProfile(profileData);
 
       // Run onboarding agent to auto-create skills, tasks, and goal
       try {
-        const onboardResult = await runOnboarding(profileData);
+        const onboardResult = await runOnboarding({
+          ...profileData,
+          skills: formData.skills.join(', '),
+          interests: formData.interests.join(', '),
+        });
         if (onboardResult?.actions) {
           for (const act of onboardResult.actions) {
             try {

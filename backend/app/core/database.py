@@ -4,9 +4,7 @@ from sqlalchemy import Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
-from app.domain.enums import PlanCode
-from app.domain.models import Base, Plan
-from app.repositories.billing_repo import BillingRepository
+from app.domain.models import Base
 from app.repositories.vault_repo import VaultRepository
 from app.repositories.learning_repos import (
     ActivityRepository,
@@ -42,12 +40,18 @@ async def init_db(engine: Engine) -> None:
 def _ensure_schema_columns(engine: Engine) -> None:
     """Idempotently add newer nullable columns to pre-existing SQLite/PostgreSQL tables."""
     migrations = {
+        "learner_profiles": {
+            "education": "VARCHAR(120)",
+            "skills_json": "JSON DEFAULT '[]'",
+            "interests_json": "JSON DEFAULT '[]'",
+        },
         "tasks": {
             "estimated_minutes": "INTEGER",
             "vault_folder": "VARCHAR(200)",
         },
         "vault_notes": {
             "task_id": "VARCHAR(64)",
+            "source_url": "VARCHAR(500)",
         },
         "gap_analyses": {
             "result_payload": "JSON DEFAULT '{}'",
@@ -81,7 +85,6 @@ class UnitOfWork:
         self.goals = GoalRepository(self.session)
         self.portfolio = PortfolioRepository(self.session)
         self.activities = ActivityRepository(self.session)
-        self.billing = BillingRepository(self.session)
         self.vault = VaultRepository(self.session)
         return self
 
@@ -101,43 +104,6 @@ class UnitOfWork:
     async def rollback(self) -> None:
         if self.session is not None:
             self.session.rollback()
-
-
-DEFAULT_PLANS = (
-    {
-        "code": PlanCode.FREE,
-        "name": "Free",
-        "price_cents": 0,
-        "max_active_roadmaps": 1,
-        "monthly_gap_limit": 2,
-        "ai_features_enabled": False,
-    },
-    {
-        "code": PlanCode.PRO_MONTHLY,
-        "name": "Pro Monthly",
-        "price_cents": 1200,
-        "max_active_roadmaps": None,
-        "monthly_gap_limit": None,
-        "ai_features_enabled": True,
-    },
-    {
-        "code": PlanCode.PRO_ANNUAL,
-        "name": "Pro Annual",
-        "price_cents": 9900,
-        "max_active_roadmaps": None,
-        "monthly_gap_limit": None,
-        "ai_features_enabled": True,
-    },
-)
-
-
-async def seed_default_plans(session_factory) -> None:
-    async with UnitOfWork(session_factory) as uow:
-        for spec in DEFAULT_PLANS:
-            existing = await uow.billing.get_plan_by_code(spec["code"])
-            if not existing:
-                uow.session.add(Plan(**spec))
-        await uow.commit()
 
 
 engine, SessionLocal = create_engine_and_sessionmaker(settings.DATABASE_URL)

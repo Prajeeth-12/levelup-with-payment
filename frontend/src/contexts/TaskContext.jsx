@@ -10,7 +10,7 @@ export const TaskProvider = ({ children }) => {
   const [tasks, setTasks] = useState([])
   const [loading, setLoading] = useState(true)
 
-  // Real-time Firestore sync & LocalStorage fallback
+  // Sync tasks from SQL /api/v1/tasks with localStorage hydration cache
   useEffect(() => {
     let unsubscribeSnapshot = null
 
@@ -34,7 +34,7 @@ export const TaskProvider = ({ children }) => {
         unsubscribeSnapshot()
       }
 
-      // 3. Connect real-time Firestore listener
+      // 3. Subscribe/fetch tasks from unified backend API
       setLoading(true)
       unsubscribeSnapshot = subscribeToTasks(
         uid,

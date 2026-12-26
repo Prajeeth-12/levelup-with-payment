@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import axios from 'axios'
-import { getEffectiveIdToken } from '../firebase'
+import { v1Api } from '../services/v1Api'
 import ProgressTracker from './ProgressTracker'
 import { CheckCircle2, RefreshCw, Sparkles, Clock, Square, CheckSquare, ChevronDown, ChevronUp, ExternalLink, BookOpen, Play, FileText, BookMarked } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -18,26 +17,18 @@ const RESOURCE_META = {
 const RoadmapView = ({ roadmap, onGenerate, onRefresh, loading }) => {
   const [updating, setUpdating] = useState(false)
   const [expandedMilestones, setExpandedMilestones] = useState({})
-  const API_URL = import.meta.env.VITE_API_URL || 'https://levelup-new-backend.onrender.com'
   const toast = useToast()
 
   const toggleMilestones = (index) =>
     setExpandedMilestones(prev => ({ ...prev, [index]: !prev[index] }))
 
   const handlePhaseToggle = async (index, currentStatus) => {
+    if (!roadmap?.id) return
     setUpdating(true)
     try {
-      const token = await getEffectiveIdToken()
       const newStatus = currentStatus === 'completed' ? 'pending' : 'completed'
-
-      await axios.post(`${API_URL}/api/progress/update`, {
-        phase_index: index,
-        status: newStatus
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-
-      onRefresh()
+      await v1Api.updateRoadmapPhase(roadmap.id, index, newStatus)
+      onRefresh?.()
     } catch (error) {
       toast.error('Failed to update progress')
     } finally {

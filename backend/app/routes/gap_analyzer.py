@@ -12,12 +12,12 @@ Processing pipeline
 3. Calculate semantic match score
 4. Build learning-velocity roadmap (with curated resources per skill)
 5. Return full JSON response immediately
-6. Persist result to Firestore       (BackgroundTask – non-blocking)
+6. Persist result to SQL Database  (GapAnalysis table)
 """
 
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from slowapi import Limiter
@@ -28,14 +28,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.core.database import UnitOfWork, get_uow
 from app.core.security import AuthUser, get_current_user
 from app.domain.models import GapAnalysis
+from app.modules.roadmaps.use_cases import save_adopted_roadmap_and_profile
 from app.utils.auth import get_optional_firebase_token
 
 limiter = Limiter(key_func=get_remote_address)
 from app.services.analyzer.parser import extract_text_from_file
 from app.services.analyzer.extractor import SkillExtractor
 from app.services.analyzer.matcher import calculate_semantic_match, build_learning_velocity
-from app.services.analyzer.storage import save_gap_analysis
-from app.services.storage_service import save_active_roadmap, save_student_profile
 from app.config import ENV
 
 router = APIRouter(prefix="/api/v1", tags=["Skill Gap Analyzer"])
@@ -103,7 +102,6 @@ class AdoptRoadmapRequest(BaseModel):
 @limiter.limit("5/minute")
 async def analyze_skill_gap(
     request: Request,
-    background_tasks: BackgroundTasks,
     # ── Form inputs (multipart/form-data – required when mixing UploadFile + fields)
     resume_file:    UploadFile = File(...,      description="Resume in PDF, DOCX, or TXT format"),
     jd_text:        str        = Form(...,      description="Full job description text"),
@@ -168,7 +166,7 @@ async def analyze_skill_gap(
         "learning_velocity":   velocity,
     }
 
-    # ── 7. Persist to SQL (RDS/SQLite) + optional Firestore mirror ────────────
+    # ── 7. Persist to SQL (RDS/SQLite) ────────────────────────────────────────
     if user_id:
         uow.users.ensure_user(user_id)
         ga = GapAnalysis(
@@ -181,7 +179,6 @@ async def analyze_skill_gap(
         uow.session.add(ga)
         await uow.commit()
         response_payload["id"] = ga.id
-        background_tasks.add_task(save_gap_analysis, user_id, response_payload)
 
     return response_payload
 
@@ -259,6 +256,7 @@ def _extract_skills_sync(
 async def adopt_gap_roadmap(
     body:    AdoptRoadmapRequest,
     auth_user_id: Optional[str] = Depends(get_optional_firebase_token),
+    uow: UnitOfWork = Depends(get_uow),
 ):
     """
     Converts a gap-analysis result into the user's active roadmap structure
@@ -267,7 +265,7 @@ async def adopt_gap_roadmap(
     This endpoint:
     1. Validates the gap analysis data
     2. Converts it to the Dashboard roadmap format
-    3. Saves to Firestore (user's active_roadmap collection)
+    3. Saves to SQL (RDS/SQLite) Roadmap & LearnerProfile tables
     4. Returns confirmation with skill count
     """
     logging.getLogger("levelup.gap_analyzer").info("Adopt-roadmap request for user: %s", body.user_id)
@@ -356,28 +354,21 @@ async def adopt_gap_roadmap(
             "weeks_to_readiness":  lv.get("weeks_to_readiness", 0),
         }
 
-        # Save to Firestore asynchronously
-        await run_in_threadpool(
-            save_active_roadmap, 
-            user_id, 
-            career_decision, 
-            roadmap_obj,
-            preserve_progress=False
+        # Persist active roadmap + learner profile in SQL (RDS/SQLite)
+        saved_rm = await save_adopted_roadmap_and_profile(
+            uow,
+            user_id,
+            title=body.roadmap_title,
+            career_decision=career_decision,
+            learning_roadmap=roadmap_obj,
+            skills=all_skills or ["Fullstack Engineering"],
+            experience=f"Skill Gap Readiness: {ga.get('job_readiness_score', 70):.0f}%",
         )
-
-        # Update student profile in Firestore
-        profile_data = {
-            "name": "LevelUP Learner",
-            "goals": body.roadmap_title,
-            "skills": ", ".join(all_skills[:12]) if all_skills else "Fullstack Engineering",
-            "interests": body.roadmap_title,
-            "experience": f"Skill Gap Readiness: {ga.get('job_readiness_score', 70):.0f}%"
-        }
-        await run_in_threadpool(save_student_profile, user_id, profile_data)
 
         return {
             "status": "ok",
-            "message": f"Roadmap adopted successfully",
+            "message": "Roadmap adopted successfully",
+            "roadmap_id": saved_rm.id,
             "details": {
                 "title": body.roadmap_title,
                 "matched_skills": matched_count,

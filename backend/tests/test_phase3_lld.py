@@ -5,13 +5,12 @@ from httpx import ASGITransport, AsyncClient
 @pytest.fixture
 async def api_client(tmp_path, monkeypatch):
     from app.core import database, security
-    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db, seed_default_plans
+    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db
     from app.main import app
 
     db_url = f"sqlite:///{tmp_path}/test_phase3.db"
     engine, session_factory = create_engine_and_sessionmaker(db_url)
     await init_db(engine)
-    await seed_default_plans(session_factory)
 
     async def _override_uow():
         async with UnitOfWork(session_factory) as uow:
@@ -165,3 +164,52 @@ async def test_adopt_roadmap_rolls_back_all_tables_on_failure(api_client, monkey
         assert uow.roadmaps.list_by_user("u_fail") == []
         assert uow.skills.list_with_details("u_fail") == []
         assert uow.tasks.list_by_user("u_fail") == []
+
+
+@pytest.mark.asyncio
+async def test_unified_sql_profile_and_roadmap_phase_progress(api_client):
+    client, _ = api_client
+
+    r_prof = await client.post(
+        "/api/v1/profiles/me",
+        json={
+            "name": "Priya",
+            "education": "Bachelor's Degree",
+            "skills": ["Python", "FastAPI"],
+            "interests": ["Backend", "Cloud"],
+            "goals": "Cloud Backend Engineer",
+        },
+    )
+    assert r_prof.status_code == 200
+    assert r_prof.json()["education"] == "Bachelor's Degree"
+    assert r_prof.json()["skills"] == ["Python", "FastAPI"]
+    assert r_prof.json()["target_role"] == "Cloud Backend Engineer"
+
+    r_adopt = await client.post(
+        "/api/v1/adopt-roadmap",
+        json={
+            "roadmap_title": "AWS Backend Track",
+            "gap_analysis": {
+                "match_percentage": 60,
+                "job_readiness_score": 65,
+                "matched_skills": ["Python"],
+                "missing_skills": ["Docker", "PostgreSQL"],
+                "learning_velocity": {
+                    "weeks_to_readiness": 4,
+                    "roadmap": [
+                        {"phase": "Phase 1: Containers", "skills": ["Docker"], "skill_details": [{"name": "Docker", "hours": 8}]},
+                        {"phase": "Phase 2: RDS SQL", "skills": ["PostgreSQL"], "skill_details": [{"name": "PostgreSQL", "hours": 10}]},
+                    ],
+                },
+            },
+        },
+    )
+    assert r_adopt.status_code == 200
+    rm_id = r_adopt.json()["roadmap_id"]
+
+    r_toggle = await client.patch(f"/api/v1/roadmaps/{rm_id}/phases/0", json={"status": "completed"})
+    assert r_toggle.status_code == 200
+    data = r_toggle.json()
+    assert data["progress"]["completed_phases"] == 1
+    assert data["progress"]["completion_percentage"] == 50
+    assert data["learning_roadmap"]["roadmap"][0]["status"] == "completed"

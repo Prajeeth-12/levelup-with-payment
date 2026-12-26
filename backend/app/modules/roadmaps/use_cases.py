@@ -1,4 +1,5 @@
-from typing import Any, Dict
+from datetime import datetime, timezone
+from typing import Any, Dict, List
 
 from app.core.database import UnitOfWork
 from app.core.events import DomainEventBus
@@ -6,6 +7,7 @@ from app.domain.enums import PriorityLevel, RoadmapPhaseStatus
 from app.domain.models import (
     ActivityLog,
     GapAnalysis,
+    LearnerProfile,
     Roadmap,
     RoadmapPhase,
     Subskill,
@@ -15,23 +17,91 @@ from app.domain.models import (
 from app.domain.rules import slugify
 
 
+async def save_adopted_roadmap_and_profile(
+    uow: UnitOfWork,
+    user_id: str,
+    *,
+    title: str,
+    career_decision: Dict[str, Any],
+    learning_roadmap: Dict[str, Any],
+    skills: List[str],
+    experience: str = "",
+    hours_per_week: int = 10,
+) -> Roadmap:
+    """Persist an adopted rich roadmap + phases and update LearnerProfile inside SQL."""
+    uow.users.ensure_user(user_id)
+    uow.roadmaps.deactivate_all(user_id)
+
+    stored_cd = dict(career_decision or {})
+    stored_cd["learning_roadmap"] = learning_roadmap
+
+    roadmap = Roadmap(
+        user_id=user_id,
+        title=(title or "Learning Roadmap")[:160],
+        career_decision=stored_cd,
+        is_active=True,
+    )
+    for idx, p in enumerate(learning_roadmap.get("roadmap") or []):
+        status = RoadmapPhaseStatus.COMPLETED if p.get("status") == "completed" else RoadmapPhaseStatus.PENDING
+        roadmap.phases.append(
+            RoadmapPhase(
+                phase_order=idx,
+                title=(p.get("phase") or f"Phase {idx + 1}")[:200],
+                estimated_hours=int(p.get("estimated_hours") or 10),
+                status=status,
+                completed_at=datetime.now(timezone.utc) if status == RoadmapPhaseStatus.COMPLETED else None,
+            )
+        )
+    uow.roadmaps.add(roadmap)
+    uow.session.flush()
+
+    profile = uow.users.get_profile(user_id)
+    clean_skills = [str(s).strip() for s in (skills or []) if str(s).strip()][:15]
+    if not profile:
+        uow.session.add(
+            LearnerProfile(
+                user_id=user_id,
+                name="LevelUP Learner",
+                target_role=(title or "Software Engineer")[:120],
+                skills_json=clean_skills,
+                interests_json=[title] if title else [],
+                hours_per_week=max(1, min(60, int(hours_per_week or 10))),
+                experience=experience or None,
+            )
+        )
+    else:
+        if title:
+            profile.target_role = title[:120]
+        if clean_skills:
+            profile.skills_json = clean_skills
+        if experience:
+            profile.experience = experience
+
+    await uow.commit()
+    return roadmap
+
+
 class RoadmapFactory:
     """Factory converting gap-analysis or AI payloads into normalized ORM entities."""
 
     @staticmethod
     def build_from_payload(user_id: str, payload: Dict[str, Any], gap_id: str | None) -> Roadmap:
+        career_decision = dict(payload.get("career_decision") or {"target_role": payload.get("target_role", "")})
+        if payload.get("learning_roadmap"):
+            career_decision["learning_roadmap"] = payload["learning_roadmap"]
         roadmap = Roadmap(
             user_id=user_id,
             gap_analysis_id=gap_id,
-            title=payload.get("title") or payload.get("target_role") or "Learning Roadmap",
-            career_decision=payload.get("career_decision") or {"target_role": payload.get("target_role", "")},
+            title=(payload.get("title") or payload.get("target_role") or "Learning Roadmap")[:160],
+            career_decision=career_decision,
             is_active=True,
         )
-        for idx, phase_data in enumerate(payload.get("phases") or []):
+        phases_input = payload.get("phases") or (payload.get("learning_roadmap") or {}).get("roadmap") or []
+        for idx, phase_data in enumerate(phases_input):
             roadmap.phases.append(
                 RoadmapPhase(
                     phase_order=idx,
-                    title=phase_data.get("title") or f"Phase {idx + 1}",
+                    title=(phase_data.get("title") or phase_data.get("phase") or f"Phase {idx + 1}")[:200],
                     estimated_hours=int(phase_data.get("estimated_hours", 10)),
                     status=RoadmapPhaseStatus.PENDING,
                 )

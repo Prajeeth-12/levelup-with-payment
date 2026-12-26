@@ -1,13 +1,14 @@
 import logging
 import math
 
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from fastapi.concurrency import run_in_threadpool
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("levelup.recommender")
 
+from app.core.database import UnitOfWork, get_uow
+from app.modules.roadmaps.use_cases import save_adopted_roadmap_and_profile
 from app.utils.auth import get_optional_firebase_token
 from app.services.recommender_service import (
     generate_conversational_learning_plan,
@@ -18,7 +19,6 @@ from app.services.recommender_service import (
     generate_project_spec,
     validate_checkpoint_submission,
 )
-from app.services.storage_service import save_active_roadmap, save_student_profile
 
 router = APIRouter(prefix="/api/v1/recommend", tags=["AI Learning Path Recommender"])
 
@@ -143,6 +143,7 @@ async def route_validate_checkpoint(body: CheckpointValidateRequest):
 async def route_adopt_roadmap(
     body: AdoptRoadmapRequest,
     user_id: Optional[str] = Depends(get_optional_firebase_token),
+    uow: UnitOfWork = Depends(get_uow),
 ):
     target_uid = body.user_id or user_id
     if not target_uid:
@@ -205,28 +206,23 @@ async def route_adopt_roadmap(
             "raw_plan": plan,
         }
 
-        # 3. Save active roadmap to Firestore
-        await run_in_threadpool(
-            save_active_roadmap,
+        # 3 & 4. Save active roadmap and learner profile in SQL (RDS/SQLite)
+        weekly_hours = int(plan.get("weekly_hours", 10) or 10)
+        saved_rm = await save_adopted_roadmap_and_profile(
+            uow,
             target_uid,
-            career_decision,
-            roadmap_obj,
-            preserve_progress=False
+            title=career_title,
+            career_decision=career_decision,
+            learning_roadmap=roadmap_obj,
+            skills=all_skills or ["Fullstack Engineering", "AI"],
+            experience=f"{weekly_hours} hours/week study commitment",
+            hours_per_week=weekly_hours,
         )
-
-        # 4. Save/update student profile in Firestore so profile page reflects it
-        profile_data = {
-            "name": "LevelUP Learner",
-            "goals": career_title,
-            "skills": ", ".join(all_skills[:12]) if all_skills else "Fullstack Engineering, AI",
-            "interests": career_title,
-            "experience": f"{plan.get('weekly_hours', 10)} hours/week study commitment"
-        }
-        await run_in_threadpool(save_student_profile, target_uid, profile_data)
 
         return {
             "status": "success",
-            "message": "Roadmap and student profile saved successfully to Firestore",
+            "message": "Roadmap and learner profile saved successfully",
+            "roadmap_id": saved_rm.id,
             "user_id": target_uid,
             "career": career_title,
             "phases_count": len(converted_phases)

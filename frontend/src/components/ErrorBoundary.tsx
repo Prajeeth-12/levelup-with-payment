@@ -23,14 +23,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Log to error tracking service (Sentry in production)
     console.error('Error caught:', error, errorInfo)
     this.setState({ errorInfo })
-
-    // Send to Sentry if available
-    if ((window as any).__SENTRY_DSN__) {
-      // Sentry.captureException(error, { contexts: { react: errorInfo } })
-    }
   }
 
   reset = () => {

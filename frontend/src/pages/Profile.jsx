@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getEffectiveUser, getEffectiveIdToken } from '../firebase';
+import { getEffectiveUser } from '../firebase';
 import { exportUserData } from '../services/api';
 import { v1Api } from '../services/v1Api';
 import { useToast } from '../contexts/ToastContext';
-import axios from 'axios';
 import { AppShell } from '../components/layout/AppShell';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -147,7 +146,6 @@ const Profile = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'account' ? 'account' : 'profile';
   const toast = useToast();
-  const API_URL = import.meta.env.VITE_API_URL || 'https://levelup-new-backend.onrender.com';
 
   useEffect(() => {
     loadProfile();
@@ -190,23 +188,20 @@ const Profile = () => {
 
   const loadProfile = async () => {
     try {
-      const token = await getEffectiveIdToken();
-      const response = await axios.get(`${API_URL}/api/students/profile`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
-      if (response.data && !response.data.message) {
+      const data = await v1Api.getProfile();
+      if (data && data.profile !== null) {
+        const toList = (v) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
         setFormData({
-          name: response.data.name || '',
-          education: response.data.education || '',
-          skills: response.data.skills ? response.data.skills.split(', ').filter(s => s) : [],
-          interests: response.data.interests ? response.data.interests.split(', ').filter(i => i) : [],
-          goals: response.data.goals || '',
-          experience: response.data.experience || ''
+          name: data.name || '',
+          education: data.education || '',
+          skills: toList(data.skills),
+          interests: toList(data.interests),
+          goals: data.goals || data.target_role || '',
+          experience: data.experience || ''
         });
       }
-    } catch (error) {
-
+    } catch {
+      // ignore initial empty profile
     } finally {
       setLoading(false);
     }
@@ -280,23 +275,17 @@ const Profile = () => {
         return;
       }
 
-      const token = await getEffectiveIdToken();
-
       const profileData = {
         name: formData.name.trim(),
         education: formData.education,
-        skills: formData.skills.join(', '),
-        interests: formData.interests.join(', '),
+        skills: formData.skills,
+        interests: formData.interests,
         goals: formData.goals.trim(),
+        target_role: formData.goals.trim(),
         experience: formData.experience ? formData.experience.trim() : ''
       };
 
-      const response = await axios.post(`${API_URL}/api/students/profile`, profileData, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
+      await v1Api.saveProfile(profileData);
 
       toast.success('Profile saved successfully!');
       navigate('/dashboard');
@@ -501,23 +490,39 @@ const Profile = () => {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                  <KeyRound className="w-4 h-4 text-orange-500" /> Custom MCP Server (Google Gemini / Antigravity / ADK)
+                  <KeyRound className="w-4 h-4 text-orange-500" /> Custom MCP Server (Chrome Gemini / Web &amp; Mobile / CLI)
                 </h3>
                 <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Connect Google Gemini CLI, Antigravity, or Google ADK agents directly to your Cloud Vault, Study Folders, Tasks, and Knowledge Graph.
+                  Paste your public <code className="px-1 rounded bg-secondary">HTTPS</code> <code className="px-1 rounded bg-secondary">/mcp</code> URL in <strong>gemini.google.com → Connected Apps → Add a custom app</strong> (OAuth 2.1 + PKCE ready), or generate a Bearer key below for Gemini CLI / Antigravity.
                 </p>
               </div>
-              {mcpInfo.mcp_url && (
+              <div className="flex flex-wrap items-center gap-2">
+                {mcpInfo.mcp_url && (
+                  <button
+                    type="button"
+                    onClick={() => { navigator.clipboard?.writeText(mcpInfo.mcp_url); toast.success('Copied MCP endpoint URL'); }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary border border-border text-xs font-mono text-foreground hover:bg-secondary/80"
+                    title="Copy MCP URL"
+                  >
+                    <span>{mcpInfo.mcp_url}</span>
+                    <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => { navigator.clipboard?.writeText(mcpInfo.mcp_url); toast.success('Copied MCP endpoint URL'); }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary border border-border text-xs font-mono text-foreground hover:bg-secondary/80"
-                  title="Copy MCP URL"
+                  onClick={async () => {
+                    const tok = await getEffectiveIdToken();
+                    if (tok) {
+                      navigator.clipboard?.writeText(tok);
+                      toast.success('Copied session token for OAuth approval');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/60 border border-border text-xs font-semibold text-foreground hover:bg-secondary"
+                  title="Copy your Firebase session token if prompted during production OAuth login"
                 >
-                  <span>{mcpInfo.mcp_url}</span>
-                  <Copy className="w-3.5 h-3.5 text-muted-foreground" />
+                  <Copy className="w-3.5 h-3.5 text-orange-500" /> Copy Session Token
                 </button>
-              )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

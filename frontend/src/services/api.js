@@ -1,17 +1,5 @@
-import axios from 'axios'
-import { auth, db, getEffectiveUser, getEffectiveIdToken, isAuthBypassed } from '../firebase'
-import { getApiBaseUrl } from './httpClient'
+import { getEffectiveUser } from '../firebase'
 import { v1Api } from './v1Api'
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  writeBatch,
-} from 'firebase/firestore'
 
 const nowIso = () => new Date().toISOString()
 const slugify = (value) =>
@@ -21,12 +9,7 @@ const slugify = (value) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-const getApiUrl = () => getApiBaseUrl()
-
-
 const getUserId = () => getEffectiveUser()?.uid
-
-const getUserCollection = (userId, name) => collection(db, 'users', userId, name)
 
 const ensureUserId = (userId = getUserId()) => {
   const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
@@ -37,15 +20,6 @@ const ensureUserId = (userId = getUserId()) => {
   }
   return uid
 }
-
-const mapDocs = (snapshot) =>
-  snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
-
-const normalizeItem = (item) => ({
-  ...item,
-  createdAt: item.createdAt || nowIso(),
-  updatedAt: nowIso(),
-})
 
 const normalizeCategoryDoc = (doc) => ({
   ...doc,
@@ -285,146 +259,43 @@ export const saveSkillSubskills = async (skillId, subskills) => {
   return true
 }
 
-export const getActiveRoadmap = async (userId) => {
-  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
-  if (!uid) return null
-
-  // 1. Direct Firestore document fetch
+export const listRoadmaps = async () => {
   try {
-    const docRef = doc(db, 'users', uid, 'active_roadmap', 'current')
-    const docSnap = await getDoc(docRef)
-    if (docSnap.exists()) {
-      return { id: docSnap.id, ...docSnap.data() }
-    }
+    const items = await v1Api.listRoadmaps()
+    return Array.isArray(items) ? items : []
   } catch (err) {
-    console.warn('Firestore direct getDoc failed, attempting backend fallback:', err)
+    console.warn('Error listing roadmaps:', err)
+    return []
   }
-
-  // 2. Fallback to Backend Admin API
-  try {
-    const token = await getEffectiveIdToken()
-    const API_URL = getApiUrl()
-    const res = await axios.get(`${API_URL}/api/career/roadmap?uid=${uid}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
-    if (res.data && !res.data.message && (res.data.learning_roadmap || res.data.career_decision)) {
-      return res.data
-    }
-  } catch (err) {
-    console.warn('Backend active roadmap fallback error:', err)
-  }
-
-  return null
 }
 
-export const listRoadmaps = async (userId) => {
-  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
-  if (!uid) return []
-
-  // 1. Direct Firestore collection fetch
-  try {
-    const colRef = collection(db, 'users', uid, 'roadmaps')
-    const snapshot = await getDocs(colRef)
-    if (!snapshot.empty) {
-      const items = snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
-      items.sort((a, b) => new Date(b.updatedAt || b.updated_at || 0) - new Date(a.updatedAt || a.updated_at || 0))
-      return items
-    }
-  } catch (err) {
-    console.warn('Firestore roadmaps list failed, attempting backend fallback:', err)
-  }
-
-  // 2. Fallback to Backend API
-  try {
-    const token = await getEffectiveIdToken()
-    const API_URL = getApiUrl()
-    const res = await axios.get(`${API_URL}/api/career/roadmaps?uid=${uid}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
-    if (Array.isArray(res.data) && res.data.length > 0) {
-      return res.data
-    }
-  } catch (err) {
-    console.warn('Backend roadmaps list error:', err)
-  }
-
-  // 3. Fallback to single active roadmap doc
-  const current = await getActiveRoadmap(uid)
-  return current ? [current] : []
+export const getActiveRoadmap = async () => {
+  const all = await listRoadmaps()
+  return all.find((r) => r.is_active) || all[0] || null
 }
 
-export const switchActiveRoadmap = async (roadmapId, userId) => {
-  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
-  if (!uid || !roadmapId) return null
-
+export const switchActiveRoadmap = async (roadmapId) => {
+  if (!roadmapId) return null
   try {
-    const API_URL = getApiUrl()
-    const token = await getEffectiveIdToken()
-    const res = await axios.post(`${API_URL}/api/career/roadmaps/switch/${roadmapId}?uid=${uid}`, {}, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
-    if (res.data?.active_roadmap) {
-      return res.data.active_roadmap
-    }
+    return await v1Api.activateRoadmap(roadmapId)
   } catch (err) {
-    console.warn('Backend switch roadmap error, falling back to local Firestore:', err)
+    console.warn('Error switching active roadmap:', err)
+    return null
   }
-
-  // Local fallback: update Firestore doc
-  try {
-    const docRef = doc(db, 'users', uid, 'roadmaps', roadmapId)
-    const snap = await getDoc(docRef)
-    if (snap.exists()) {
-      const data = { id: snap.id, ...snap.data(), is_active: true, updatedAt: nowIso() }
-      await setDoc(doc(db, 'users', uid, 'active_roadmap', 'current'), data, { merge: true })
-      return data
-    }
-  } catch (err) {
-    console.error('Local switch roadmap error:', err)
-  }
-
-  return null
 }
 
-export const deleteRoadmap = async (roadmapId, userId) => {
-  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
-  if (!uid || !roadmapId) return false
-
+export const deleteRoadmap = async (roadmapId) => {
+  if (!roadmapId) return false
   try {
-    const API_URL = getApiUrl()
-    const token = await getEffectiveIdToken()
-    await axios.delete(`${API_URL}/api/career/roadmaps/${roadmapId}?uid=${uid}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    })
+    await v1Api.deleteRoadmap(roadmapId)
     return true
   } catch (err) {
-    console.warn('Backend delete roadmap error, attempting local Firestore delete:', err)
-    try {
-      await deleteDoc(doc(db, 'users', uid, 'roadmaps', roadmapId))
-      return true
-    } catch (e) {
-      console.error('Failed to delete roadmap:', e)
-      return false
-    }
-  }
-}
-
-export const updateActiveRoadmap = async (data, userId) => {
-  const uid = userId || getEffectiveUser()?.uid || localStorage.getItem('levelup_guest_user_id')
-  if (!uid) return false
-
-  try {
-    const ref = doc(db, 'users', uid, 'active_roadmap', 'current')
-    await setDoc(ref, {
-      ...data,
-      updatedAt: nowIso(),
-    }, { merge: true })
-    return true
-  } catch (err) {
-    console.error('Error updating active roadmap:', err)
+    console.warn('Error deleting roadmap:', err)
     return false
   }
 }
+
+export const updateActiveRoadmap = async () => true
 
 // ── Goals CRUD ─────────────────────────────────────────────────────────────
 

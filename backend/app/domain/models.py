@@ -23,12 +23,9 @@ from app.domain.enums import (
     AccountRole,
     GoalStatus,
     LearningPace,
-    PaymentStatus,
-    PlanCode,
     PriorityLevel,
     RoadmapPhaseStatus,
     SkillStatus,
-    SubscriptionStatus,
     TaskStatus,
 )
 
@@ -71,6 +68,9 @@ class LearnerProfile(Base):
     )
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     target_role: Mapped[str] = mapped_column(String(120), nullable=False)
+    education: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    skills_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    interests_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     hours_per_week: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
     learning_pace: Mapped[LearningPace] = mapped_column(
         SAEnum(LearningPace), default=LearningPace.MEDIUM, nullable=False
@@ -263,70 +263,6 @@ class PortfolioProject(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
-class Plan(Base):
-    __tablename__ = "plans"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
-    code: Mapped[PlanCode] = mapped_column(SAEnum(PlanCode), unique=True, nullable=False)
-    name: Mapped[str] = mapped_column(String(80), nullable=False)
-    price_cents: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    max_active_roadmaps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    monthly_gap_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    ai_features_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-
-
-class Subscription(Base):
-    __tablename__ = "subscriptions"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
-    user_id: Mapped[str] = mapped_column(
-        String(128), ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
-    )
-    plan_id: Mapped[str] = mapped_column(String(64), ForeignKey("plans.id"), nullable=False)
-    status: Mapped[SubscriptionStatus] = mapped_column(
-        SAEnum(SubscriptionStatus), default=SubscriptionStatus.ACTIVE, nullable=False
-    )
-    provider_sub_id: Mapped[Optional[str]] = mapped_column(String(128), unique=True, nullable=True)
-    current_period_end: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
-
-    plan: Mapped["Plan"] = relationship()
-
-
-class PaymentTransaction(Base):
-    __tablename__ = "payment_transactions"
-    __table_args__ = (
-        CheckConstraint("amount_cents >= 0", name="ck_tx_amount_non_negative"),
-    )
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
-    user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    subscription_id: Mapped[Optional[str]] = mapped_column(
-        String(64), ForeignKey("subscriptions.id", ondelete="SET NULL"), nullable=True
-    )
-    plan_code: Mapped[PlanCode] = mapped_column(SAEnum(PlanCode), default=PlanCode.PRO_MONTHLY, nullable=False)
-    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
-    currency: Mapped[str] = mapped_column(String(10), default="USD", nullable=False)
-    status: Mapped[PaymentStatus] = mapped_column(SAEnum(PaymentStatus), default=PaymentStatus.CREATED, nullable=False)
-    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    provider_payment_id: Mapped[Optional[str]] = mapped_column(String(128), unique=True, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
-
-
-class UsageQuota(Base):
-    __tablename__ = "usage_quotas"
-    __table_args__ = (
-        UniqueConstraint("user_id", "feature_key", "period_ym", name="uq_usage_quota_period"),
-        CheckConstraint("used_count >= 0", name="ck_usage_count_non_negative"),
-    )
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid)
-    user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    feature_key: Mapped[str] = mapped_column(String(64), nullable=False)
-    period_ym: Mapped[str] = mapped_column(String(7), nullable=False)  # YYYY-MM
-    used_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-
-
 class ActivityLog(Base):
     __tablename__ = "activity_logs"
     __table_args__ = (
@@ -357,6 +293,7 @@ class VaultNote(Base):
     file_path: Mapped[str] = mapped_column(String(300), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     s3_key: Mapped[str] = mapped_column(String(400), nullable=False)
+    source_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     tags_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     open_tasks_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     content_excerpt: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -398,3 +335,25 @@ class McpApiKey(Base):
     key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class McpOAuthClient(Base):
+    __tablename__ = "mcp_oauth_clients"
+
+    client_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    client_name: Mapped[str] = mapped_column(String(120), default="MCP Client", nullable=False)
+    redirect_uris: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class McpOAuthCode(Base):
+    __tablename__ = "mcp_oauth_codes"
+
+    code: Mapped[str] = mapped_column(String(96), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    user_id: Mapped[str] = mapped_column(String(128), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    redirect_uri: Mapped[str] = mapped_column(String(400), nullable=False)
+    code_challenge: Mapped[str] = mapped_column(String(128), nullable=False)
+    scope: Mapped[str] = mapped_column(String(120), default="mcp:tools", nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

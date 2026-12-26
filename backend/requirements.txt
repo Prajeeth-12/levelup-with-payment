@@ -14,9 +14,8 @@ httptools
 python-multipart
 slowapi            # Rate limiting for FastAPI endpoints
 mcp>=2.0.0         # Custom MCP server (Streamable HTTP & stdio)
+boto3>=1.35.0      # Amazon S3 BlobStore in AWS
+psycopg2-binary>=2.9.9  # Amazon RDS PostgreSQL driver
 # ── Skill Gap Analyzer dependencies ──────────────────────
 PyMuPDF           # PDF in-memory parsing  (fitz)
 python-docx       # DOCX in-memory parsing
-spacy             # NLP enrichment (optional; graceful fallback if model missing)
-# After installing spaCy, download the small model:
-#   python -m spacy download en_core_web_sm

@@ -5,7 +5,6 @@ import App from './App'
 import { ErrorBoundary } from '@components/ErrorBoundary'
 import { ThemeProvider } from '@contexts/ThemeContext'
 import { ToastProvider } from '@contexts/ToastContext'
-import { QueryProvider } from '@/providers/QueryProvider'
 // @ts-ignore - CSS import
 import './styles/index.css'
 
@@ -17,11 +16,9 @@ ReactDOM.createRoot(rootElement).render(
     <ErrorBoundary>
       <ThemeProvider>
         <ToastProvider>
-          <QueryProvider>
-            <BrowserRouter>
-              <App />
-            </BrowserRouter>
-          </QueryProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
         </ToastProvider>
       </ThemeProvider>
     </ErrorBoundary>

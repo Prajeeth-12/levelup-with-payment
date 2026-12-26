@@ -10,21 +10,17 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
-from app.core.database import SessionLocal, engine, init_db, seed_default_plans
+from app.core.database import engine, init_db
 from app.modules.ai_coach.router import router as v1_ai_coach_router, chat_history_router as v1_chat_history_router
-from app.modules.billing.router import router as v1_billing_router
 from app.modules.goals.router import router as v1_goals_router
 from app.modules.graph.router import router as v1_graph_router
-from app.modules.mcp import create_mcp_asgi_app, mcp_server, router as v1_mcp_router
+from app.modules.mcp import create_mcp_asgi_app, mcp_server, oauth_router as v1_mcp_oauth_router, router as v1_mcp_router
 from app.modules.portfolio.router import router as v1_portfolio_router
 from app.modules.profiles.router import router as v1_profiles_router
 from app.modules.roadmaps.router import router as v1_roadmaps_router
 from app.modules.skills.router import router as v1_skills_router
 from app.modules.tasks.router import router as v1_tasks_router
 from app.modules.vault.router import router as v1_vault_router
-from app.routes.career import router as career_router
-from app.routes.students import router as students_router
-from app.routes.progress import router as progress_router
 from app.routes.gap_analyzer import router as gap_analyzer_router
 from app.routes.ai import router as ai_router
 from app.routes.recommender import router as recommender_router
@@ -46,7 +42,6 @@ limiter = Limiter(key_func=get_remote_address, default_limits=["60/minute"])
 async def lifespan(app: FastAPI):
     init_firebase_app()
     await init_db(engine)
-    await seed_default_plans(SessionLocal)
     logger.info("DBMS + Firebase initialized, %s is ready (%s)", settings.PROJECT_NAME, settings.ENV)
     async with mcp_server.session_manager.run():
         yield
@@ -107,16 +102,13 @@ app.include_router(v1_skills_router)
 app.include_router(v1_tasks_router)
 app.include_router(v1_goals_router)
 app.include_router(v1_roadmaps_router)
-app.include_router(v1_billing_router)
 app.include_router(v1_ai_coach_router)
 app.include_router(v1_chat_history_router)
 app.include_router(v1_portfolio_router)
 app.include_router(v1_vault_router)
 app.include_router(v1_graph_router)
 app.include_router(v1_mcp_router)
-app.include_router(career_router)
-app.include_router(students_router)
-app.include_router(progress_router)
+app.include_router(v1_mcp_oauth_router)
 app.include_router(gap_analyzer_router)
 app.include_router(ai_router)
 app.include_router(recommender_router)
