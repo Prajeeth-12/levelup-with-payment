@@ -2,8 +2,19 @@ import React from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
-  Columns2, FileText, ImagePlus, Link2, ListTodo, Plus, Save, Search, Sparkles, Trash2,
+  Columns2, ExternalLink, FileText, ImagePlus, Link2, ListTodo, Plus, Save, Search, Sparkles, Trash2,
 } from 'lucide-react'
+
+const formatSourceHost = (url) => {
+  if (!url || typeof url !== 'string') return null
+  try {
+    const parsed = new URL(url.trim())
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return parsed.hostname.replace(/^www\./, '')
+  } catch {
+    return null
+  }
+}
 
 export const VaultNoteWorkspace = ({
   search,
@@ -14,6 +25,8 @@ export const VaultNoteWorkspace = ({
   onEditorViewChange,
   draftPath,
   onDraftPathChange,
+  draftSourceUrl,
+  onDraftSourceUrlChange,
   draftContent,
   onDraftContentChange,
   renderedMarkdown,
@@ -145,6 +158,16 @@ export const VaultNoteWorkspace = ({
                   placeholder="Folder/Note.md"
                   className="flex-1 min-w-[200px] h-9 px-3.5 rounded-xl border border-border bg-secondary/40 text-xs font-mono text-foreground outline-none focus:border-orange-500/50 transition-colors"
                 />
+                <label htmlFor="vault-note-source-url" className="sr-only">Source URL</label>
+                <input
+                  id="vault-note-source-url"
+                  name="vault-note-source-url"
+                  type="url"
+                  value={draftSourceUrl || ''}
+                  onChange={(e) => onDraftSourceUrlChange?.(e.target.value)}
+                  placeholder="Source URL (https://... optional)"
+                  className="flex-1 min-w-[200px] h-9 px-3.5 rounded-xl border border-border bg-secondary/40 text-xs text-foreground outline-none focus:border-orange-500/50 transition-colors"
+                />
                 <input
                   ref={imageUploadRef}
                   id="vault-image-upload"
@@ -209,9 +232,21 @@ export const VaultNoteWorkspace = ({
             </div>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col gap-3">
-              {activeNote.tags?.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 shrink-0">
-                  {activeNote.tags.map((tag) => (
+              {(formatSourceHost(activeNote.source_url) || activeNote.tags?.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {formatSourceHost(activeNote.source_url) && (
+                    <a
+                      href={activeNote.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={activeNote.source_url}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 transition-colors"
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                      <span>Source: {formatSourceHost(activeNote.source_url)}</span>
+                    </a>
+                  )}
+                  {activeNote.tags?.map((tag) => (
                     <span key={tag} className="px-2.5 py-0.5 rounded-full bg-secondary text-[11px] font-semibold text-muted-foreground border border-border">
                       #{tag}
                     </span>

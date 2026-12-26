@@ -67,6 +67,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
   const [editorView, setEditorView] = useState('preview')
   const [draftPath, setDraftPath] = useState('')
   const [draftContent, setDraftContent] = useState('')
+  const [draftSourceUrl, setDraftSourceUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [dims, setDims] = useState({ width: 900, height: 540 })
@@ -103,6 +104,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       setActiveNote(detail)
       setDraftPath(detail.file_path)
       setDraftContent(detail.content || '')
+      setDraftSourceUrl(detail.source_url || '')
       setEditorView('preview')
       if (switchToNotes) setWorkspaceTab('notes')
     } catch {
@@ -118,6 +120,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     setActiveNote({ id: null, title: baseTitle, backlinks: [], tags: [] })
     setDraftPath(`${cleanFolder}/note-${count}.md`)
     setDraftContent(`# ${baseTitle}\n\nPaste study notes, code snippets, or screenshots here...\n`)
+    setDraftSourceUrl('')
     setEditorView('split')
   }
 
@@ -170,9 +173,14 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
 
   const handleSaveNote = async () => {
     if (!draftPath.trim()) return
+    const cleanSource = draftSourceUrl.trim()
+    if (cleanSource && !/^https?:\/\//i.test(cleanSource)) {
+      toast?.error?.('Source URL must start with http:// or https://')
+      return
+    }
     setBusy(true)
     try {
-      const saved = await v1Api.saveVaultNote(draftPath.trim(), draftContent)
+      const saved = await v1Api.saveVaultNote(draftPath.trim(), draftContent, cleanSource)
       toast?.success?.('Note saved to cloud vault')
       await loadData(graphMode)
       if (saved?.id) await openNoteById(saved.id, true)
@@ -194,7 +202,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [workspaceTab, editorView, draftPath, draftContent])
+  }, [workspaceTab, editorView, draftPath, draftContent, draftSourceUrl])
 
   const insertAtCursor = (snippet) => {
     const el = editorRef.current
@@ -253,6 +261,7 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
     setActiveNote({ id: null, title: targetName, backlinks: [], tags: [] })
     setDraftPath(`Notes/${targetName.replace(/[^a-zA-Z0-9/_-]+/g, '_')}.md`)
     setDraftContent(`# ${targetName}\n\nCreated from wikilink.\n\n- [ ] Write key notes\n`)
+    setDraftSourceUrl('')
     setEditorView('split')
   }
 
@@ -302,10 +311,12 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
       setActiveNote({ id: null, title: template.label, backlinks: [], tags: [] })
       setDraftPath(template.defaultPath(ts))
       setDraftContent(template.content)
+      setDraftSourceUrl('')
     } else {
       setActiveNote({ id: null, title: 'New Note', backlinks: [], tags: [] })
       setDraftPath('Study/New_Note.md')
       setDraftContent('# New Study Note\n\nLink concepts with [[SQLAlchemy]] #backend\n- [ ] Practice exercises\n')
+      setDraftSourceUrl('')
     }
     setEditorView('split')
   }
@@ -486,6 +497,8 @@ export const KnowledgeGraphPanel = ({ onOpenSkill }) => {
           onEditorViewChange={setEditorView}
           draftPath={draftPath}
           onDraftPathChange={setDraftPath}
+          draftSourceUrl={draftSourceUrl}
+          onDraftSourceUrlChange={setDraftSourceUrl}
           draftContent={draftContent}
           onDraftContentChange={setDraftContent}
           renderedMarkdown={renderedMarkdown}

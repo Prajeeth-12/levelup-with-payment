@@ -59,8 +59,6 @@ async def _resolve_bearer_user_id(auth_header: Optional[str]) -> Optional[str]:
         if settings.is_auth_bypassed and token == "dev-bypass-token":
             return settings.DEV_BYPASS_UID
         return None
-    if settings.is_auth_bypassed and not auth_header:
-        return settings.DEV_BYPASS_UID
     return None
 
 
@@ -85,6 +83,17 @@ class SaveNoteInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     file_path: str = Field(..., min_length=1, max_length=300, description="Vault path ending in .md, e.g. Study/redis-60m/notes.md")
     content: str = Field(..., description="Full Markdown content (supports YAML frontmatter and [[WikiLinks]])")
+    source_url: Optional[str] = Field(default=None, max_length=500, description="Optional reference URL (YouTube, documentation, LeetCode problem) clipped with the note")
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def validate_source_url(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return ""
+        from app.domain.markdown_parser import normalize_source_url
+        return normalize_source_url(v, strict=True)
 
 
 class ListTasksInput(BaseModel):
@@ -135,6 +144,7 @@ async def levelup_list_notes(params: ListNotesInput) -> str:
                 "id": n.id,
                 "title": n.title,
                 "file_path": n.file_path,
+                "source_url": n.source_url,
                 "task_id": n.task_id,
                 "tags": n.tags_json or [],
                 "excerpt": n.content_excerpt[:160],
@@ -156,7 +166,7 @@ async def levelup_search_notes(params: SearchNotesInput) -> str:
         return json.dumps({
             "query": params.query,
             "matches": [
-                {"id": n.id, "title": n.title, "file_path": n.file_path, "tags": n.tags_json or [], "excerpt": n.content_excerpt}
+                {"id": n.id, "title": n.title, "file_path": n.file_path, "source_url": n.source_url, "tags": n.tags_json or [], "excerpt": n.content_excerpt}
                 for n in matches
             ],
         }, indent=2)
@@ -184,6 +194,7 @@ async def levelup_read_note(params: ReadNoteInput) -> str:
             "id": note.id,
             "title": note.title,
             "file_path": note.file_path,
+            "source_url": note.source_url,
             "task_id": note.task_id,
             "tags": note.tags_json or [],
             "backlinks": [{"title": b.title, "file_path": b.file_path} for b in backlinks],
@@ -203,11 +214,19 @@ async def levelup_save_note(params: SaveNoteInput) -> str:
     if not path.lower().endswith(".md"):
         path += ".md"
     async with UnitOfWork(db_core.SessionLocal) as uow:
-        res = await SyncVaultUseCase(uow, store).execute(uid, [SyncFileInput(file_path=path, content=params.content)], prune=False)
+        res = await SyncVaultUseCase(uow, store).execute(
+            uid,
+            [SyncFileInput(file_path=path, content=params.content, source_url=params.source_url)],
+            prune=False,
+        )
         saved = uow.vault.get_by_path(uid, path)
         return json.dumps({
             "sync": res,
-            "note": {"id": saved.id, "title": saved.title, "file_path": saved.file_path, "task_id": saved.task_id} if saved else None,
+            "note": (
+                {"id": saved.id, "title": saved.title, "file_path": saved.file_path, "source_url": saved.source_url, "task_id": saved.task_id}
+                if saved
+                else None
+            ),
         }, indent=2)
 
 
@@ -327,14 +346,26 @@ def create_mcp_asgi_app():
     )
 
     async def auth_wrapped_mcp(scope, receive, send):
-        if scope["type"] != "http":
+        if scope["type"] != "http" or scope.get("path") != "/mcp":
             await inner_app(scope, receive, send)
             return
 
         headers = {k.decode("latin1").lower(): v.decode("latin1") for k, v in scope.get("headers", [])}
         uid = await _resolve_bearer_user_id(headers.get("authorization"))
         if not uid:
-            resp = JSONResponse({"detail": "Valid MCP Bearer token required"}, status_code=401)
+            proto = (
+                headers.get("x-forwarded-proto")
+                or headers.get("cloudfront-forwarded-proto")
+                or scope.get("scheme")
+                or "http"
+            ).split(",")[0].strip()
+            host = (headers.get("x-forwarded-host") or headers.get("host") or "127.0.0.1:8000").split(",")[0].strip()
+            meta_url = f"{proto}://{host}/.well-known/oauth-protected-resource"
+            resp = JSONResponse(
+                {"detail": "Valid MCP Bearer token required"},
+                status_code=401,
+                headers={"WWW-Authenticate": f'Bearer resource_metadata="{meta_url}", scope="mcp:tools"'},
+            )
             await resp(scope, receive, send)
             return
 

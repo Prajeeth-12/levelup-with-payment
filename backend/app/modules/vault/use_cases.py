@@ -1,16 +1,11 @@
 from dataclasses import dataclass
 from typing import Iterable, List, Optional
 
-from fastapi import HTTPException
-
 from app.adapters.storage.blob_store import BlobStore
-from app.core.config import settings
 from app.core.database import UnitOfWork
 from app.domain.markdown_parser import ParsedMarkdown, parse_markdown
 from app.domain.models import ActivityLog, NoteLink, VaultNote
 from app.domain.rules import slugify
-
-FREE_VAULT_NOTE_LIMIT = 20
 
 
 @dataclass(frozen=True)
@@ -18,6 +13,7 @@ class SyncFileInput:
     file_path: str
     content: str
     task_id: Optional[str] = None
+    source_url: Optional[str] = None
 
 
 class SyncVaultUseCase:
@@ -63,20 +59,13 @@ class SyncVaultUseCase:
         parsed_items: list[tuple[ParsedMarkdown, str, Optional[str]]] = []
 
         for item in file_list:
-            parsed = parse_markdown(item.file_path, item.content)
+            raw_content = item.content or ""
+            if item.source_url is not None:
+                from app.domain.markdown_parser import apply_source_url_frontmatter
+                raw_content = apply_source_url_frontmatter(raw_content, item.source_url)
+            parsed = parse_markdown(item.file_path, raw_content)
             incoming_paths.add(parsed.file_path)
-            parsed_items.append((parsed, item.content, item.task_id))
-
-        # Enforce Free tier 20-note limit when billing is enabled
-        if settings.BILLING_ENABLED:
-            plan = self.uow.billing.get_effective_plan(user_id)
-            if plan and not plan.ai_features_enabled:
-                projected = len(incoming_paths) if prune else len(set(existing_notes) | incoming_paths)
-                if projected > FREE_VAULT_NOTE_LIMIT:
-                    raise HTTPException(
-                        status_code=402,
-                        detail=f"Free tier supports up to {FREE_VAULT_NOTE_LIMIT} synced vault notes. Upgrade to Pro for unlimited notes.",
-                    )
+            parsed_items.append((parsed, raw_content, item.task_id))
 
         added = updated = skipped = deleted = 0
         pending_links: list[tuple[VaultNote, List[str]]] = []
@@ -86,7 +75,12 @@ class SyncVaultUseCase:
             existing = existing_notes.get(parsed.file_path)
             task_id = self._match_task_id(user_id, parsed.file_path, explicit_task_id)
 
-            if existing and existing.content_hash == parsed.content_hash and existing.task_id == task_id:
+            if (
+                existing
+                and existing.content_hash == parsed.content_hash
+                and existing.task_id == task_id
+                and existing.source_url == parsed.source_url
+            ):
                 skipped += 1
                 continue
 
@@ -96,6 +90,7 @@ class SyncVaultUseCase:
             if existing:
                 existing.title = parsed.title
                 existing.s3_key = s3_key
+                existing.source_url = parsed.source_url
                 existing.tags_json = parsed.tags
                 existing.open_tasks_json = parsed.open_tasks
                 existing.content_excerpt = parsed.excerpt
@@ -114,6 +109,7 @@ class SyncVaultUseCase:
                     file_path=parsed.file_path,
                     title=parsed.title,
                     s3_key=s3_key,
+                    source_url=parsed.source_url,
                     tags_json=parsed.tags,
                     open_tasks_json=parsed.open_tasks,
                     content_excerpt=parsed.excerpt,

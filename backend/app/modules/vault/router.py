@@ -6,12 +6,13 @@ import zipfile
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.adapters.storage.blob_store import BlobStore, get_blob_store
 from app.core.database import UnitOfWork, get_uow
 from app.core.security import AuthUser, get_current_user
 from app.domain.enums import PriorityLevel
+from app.domain.markdown_parser import normalize_source_url
 from app.domain.models import Task, VaultNote
 from app.modules.graph.builder import GraphBuilder
 from app.modules.vault.use_cases import SyncFileInput, SyncVaultUseCase
@@ -24,6 +25,16 @@ class VaultFileIn(BaseModel):
     file_path: str = Field(..., min_length=1, max_length=300)
     content: str = ""
     task_id: Optional[str] = None
+    source_url: Optional[str] = Field(default=None, max_length=500)
+
+    @field_validator("source_url", mode="before")
+    @classmethod
+    def validate_source_url(cls, v):
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return ""
+        return normalize_source_url(v, strict=True)
 
 
 class VaultSyncIn(BaseModel):
@@ -37,6 +48,7 @@ def _serialize_note_summary(note: VaultNote) -> dict:
         "file_path": note.file_path,
         "title": note.title,
         "s3_key": note.s3_key,
+        "source_url": note.source_url,
         "user_skill_id": note.user_skill_id,
         "task_id": note.task_id,
         "tags": note.tags_json or [],
@@ -263,7 +275,7 @@ async def save_single_note(
     use_case = SyncVaultUseCase(uow, store)
     await use_case.execute(
         user.uid,
-        [SyncFileInput(file_path=body.file_path, content=body.content, task_id=body.task_id)],
+        [SyncFileInput(file_path=body.file_path, content=body.content, task_id=body.task_id, source_url=body.source_url)],
         prune=False,
     )
     saved = uow.vault.get_by_path(user.uid, body.file_path.replace("\\", "/").strip().lstrip("/"))
@@ -280,7 +292,7 @@ async def sync_vault(
     use_case = SyncVaultUseCase(uow, store)
     return await use_case.execute(
         user.uid,
-        [SyncFileInput(file_path=f.file_path, content=f.content, task_id=f.task_id) for f in body.files],
+        [SyncFileInput(file_path=f.file_path, content=f.content, task_id=f.task_id, source_url=f.source_url) for f in body.files],
         prune=body.prune,
     )
 

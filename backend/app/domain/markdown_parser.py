@@ -3,12 +3,14 @@ import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import List, Optional
+from urllib.parse import urlparse
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
 _WIKILINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 _TAG_RE = re.compile(r"(?:^|\s)#([A-Za-z][A-Za-z0-9_/-]*)")
 _HEADING_RE = re.compile(r"^#\s+(.+)$", re.MULTILINE)
 _TASK_RE = re.compile(r"^\s*-\s+\[\s\]\s+(.+)$", re.MULTILINE)
+_SOURCE_URL_LINE_RE = re.compile(r"(?im)^source_url\s*:.*$")
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,55 @@ class ParsedMarkdown:
     open_tasks: List[str]
     excerpt: str
     content_hash: str
+    source_url: Optional[str] = None
+
+
+def normalize_source_url(raw_url: Optional[str], *, strict: bool = False) -> Optional[str]:
+    """Validate and normalize an external HTTP(S) reference URL for a vault note."""
+    if raw_url is None:
+        return None
+    cleaned = str(raw_url).strip().strip('"').strip("'").strip()
+    if not cleaned:
+        return None
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        if strict:
+            raise ValueError("source_url must start with http:// or https://")
+        return None
+    return cleaned[:500]
+
+
+def apply_source_url_frontmatter(content: str, source_url: Optional[str]) -> str:
+    """Inject, update, or clear `source_url` in Markdown YAML frontmatter."""
+    text = content or ""
+    cleaned = normalize_source_url(source_url, strict=True)
+    match = _FRONTMATTER_RE.match(text)
+
+    if cleaned is None:
+        if not match:
+            return text
+        lines = [ln for ln in match.group(1).splitlines() if not _SOURCE_URL_LINE_RE.match(ln.strip())]
+        body = text[match.end():]
+        if not lines:
+            return body
+        return "---\n" + "\n".join(lines) + "\n---\n" + body
+
+    if match:
+        lines = match.group(1).splitlines()
+        replaced = False
+        new_lines = []
+        for ln in lines:
+            if _SOURCE_URL_LINE_RE.match(ln.strip()):
+                if not replaced:
+                    new_lines.append(f"source_url: {cleaned}")
+                    replaced = True
+            else:
+                new_lines.append(ln)
+        if not replaced:
+            new_lines.append(f"source_url: {cleaned}")
+        return "---\n" + "\n".join(new_lines) + "\n---\n" + text[match.end():]
+
+    return f"---\nsource_url: {cleaned}\n---\n\n{text}"
 
 
 def normalize_vault_path(raw_path: str) -> str:
@@ -82,4 +133,5 @@ def parse_markdown(file_path: str, content: str) -> ParsedMarkdown:
         open_tasks=open_tasks,
         excerpt=excerpt,
         content_hash=digest,
+        source_url=normalize_source_url(meta.get("source_url"), strict=False),
     )
