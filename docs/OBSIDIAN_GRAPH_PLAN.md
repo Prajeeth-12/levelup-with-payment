@@ -13,7 +13,7 @@ Because LevelUP runs on **AWS** (not on the user's local filesystem), the backen
 | **User's Local Vault** | User's PC / Obsidian app | User writes & organizes `.md` notes offline in Obsidian as usual. |
 | **Browser / CLI Sync Bridge** | React (`webkitdirectory` folder picker / `.zip` upload) | Browser hashes `.md` files locally, uploads **only changed markdown files** to AWS via presigned S3 URLs or `/api/v1/vault/sync`. |
 | **Raw Markdown Storage** | **Amazon S3** (`s3://<bucket>/vaults/{user_id}/...`) | Durable, low-cost cloud storage for raw `.md` files, resumes, and exported roadmap bundles. |
-| **Structured Index, Links & Mastery** | **Amazon RDS (PostgreSQL)** (`vault_notes`, `note_links`, `skills`, `roadmaps`, `tasks`) | Fast relational queries, `[[wikilink]]` graph edges, Free/Pro `QuotaGuard`, and full ACID transactions. |
+| **Structured Index, Links & Mastery** | **Amazon RDS (PostgreSQL)** (`vault_notes`, `note_links`, `skills`, `roadmaps`, `tasks`) | Fast relational queries, `[[wikilink]]` graph edges, and full ACID transactions. |
 
 ---
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ### AWS Services Mapping (Minimal & Production-Ready)
 * **Amazon S3:** Stores raw `.md` vault files (`vaults/{user_id}/{file_path}`), uploaded resumes, and generated roadmap `.zip` exports.
-* **Amazon RDS (PostgreSQL):** Stores all 3NF relational tables (`users`, `skills`, `roadmaps`, `tasks`, `plans`, `subscriptions`, `payment_transactions`, `usage_quotas`, `vault_notes`, `note_links`). Local dev & tests still use SQLite with zero config.
+* **Amazon RDS (PostgreSQL):** Stores all 3NF relational tables (`users`, `skills`, `roadmaps`, `tasks`, `vault_notes`, `note_links`). Local dev & tests still use SQLite with zero config.
 * **AWS App Runner / ECS Fargate:** Runs the containerized FastAPI backend (`uvicorn`).
 * **Amazon CloudFront + S3:** Hosts the built Vite/React frontend (`frontend/dist`).
 * **Amazon Bedrock (optional via `LLMProvider` Strategy):** Swaps in Claude/Titan/Llama models via config without changing business logic.
@@ -130,7 +130,6 @@ classDiagram
 | **Strategy (`BlobStore`)** | `S3BlobStore` (prod AWS via `boto3`) / `MemoryBlobStore` (local dev & `pytest`) | Business logic never imports `boto3` directly; all tests run offline and instantaneously with `MemoryBlobStore`. |
 | **Pure Functional Core** | `markdown_parser.py` & `GraphBuilder` | Deterministic markdown parsing and `{nodes, edges}` construction with zero AWS/DB dependencies. |
 | **Incremental Hash Sync** | `SyncVaultUseCase` | Compares client/uploaded SHA-256 `content_hash` against `vault_notes.content_hash`—uploads to S3 and re-parses **only modified files**, pruning deleted paths in one `UnitOfWork` commit. |
-| **QuotaGuard** | `QuotaGuard.require_pro` | Enforces Free (`20` synced notes) vs. Pro (unlimited notes, Vault Quiz, Vault-Aware Gap Check) cleanly at router entry. |
 
 ---
 
@@ -176,5 +175,5 @@ sequenceDiagram
 | Phase | Scope | Key Deliverables & Verification |
 | :--- | :--- | :--- |
 | **Phase A: Cloud Storage & Vault Schema** | `BlobStore` (`S3BlobStore` + `MemoryBlobStore`), `vault_notes` + `note_links` models, Alembic migration, `markdown_parser.py`, `SyncVaultUseCase` | `pytest` with `MemoryBlobStore` verifying incremental hash skip, S3 key mapping, `[[wikilinks]]`, pruning, and rollback. |
-| **Phase B: Graph API & Vault AI Tools** | `GraphBuilder`, `GET /api/v1/graph`, `POST /api/v1/ai-coach/vault-quiz` (Pro), `.zip` markdown export | `pytest` verifying merged DB+Vault graph, mastery colors, and `402` Pro quota gates. |
+| **Phase B: Graph API & Vault AI Tools** | `GraphBuilder`, `GET /api/v1/graph`, `POST /api/v1/ai-coach/vault-quiz`, `.zip` markdown export | `pytest` verifying merged DB+Vault graph and mastery colors. |
 | **Phase C: In-App Graph UI & Folder Sync** | `Skills` `Cards / Graph` toggle, browser `.md` folder picker + `.zip` upload, interactive Graph canvas, Node Inspector Drawer | Vitest tests + `npm run build` + browser verification. |

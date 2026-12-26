@@ -127,10 +127,6 @@ function App() {
           element={<Navigate to="/planner?tab=path" replace />}
         />
         <Route
-          path="/pricing"
-          element={<Navigate to="/dashboard" replace />}
-        />
-        <Route
           path="/u/:username"
           element={<PublicPortfolio />}
         />

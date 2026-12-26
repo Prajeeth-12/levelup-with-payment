@@ -9,15 +9,12 @@ async def phase_b_client(tmp_path, monkeypatch):
     from app.adapters.llm.provider import MockLLMProvider, get_llm_provider
     from app.adapters.storage.blob_store import MemoryBlobStore, get_blob_store
     from app.core import database, security
-    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db, seed_default_plans
-    from app.domain.enums import PlanCode, SubscriptionStatus
-    from app.domain.models import Subscription
+    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db
     from app.main import app
 
     db_url = f"sqlite:///{tmp_path}/test_phase_b.db"
     engine, session_factory = create_engine_and_sessionmaker(db_url)
     await init_db(engine)
-    await seed_default_plans(session_factory)
     store = MemoryBlobStore()
     mock_llm = MockLLMProvider({
         "topic": "FastAPI",
@@ -29,15 +26,6 @@ async def phase_b_client(tmp_path, monkeypatch):
         async with UnitOfWork(session_factory) as uow:
             yield uow
 
-    async def _upgrade_to_pro():
-        async with UnitOfWork(session_factory) as uow:
-            uow.users.ensure_user("dev-bypass-user")
-            pro = await uow.billing.get_plan_by_code(PlanCode.PRO_MONTHLY)
-            uow.session.add(
-                Subscription(user_id="dev-bypass-user", plan_id=pro.id, status=SubscriptionStatus.ACTIVE)
-            )
-            await uow.commit()
-
     monkeypatch.setattr(security.settings, "ENV", "development")
     monkeypatch.setattr(security.settings, "BYPASS_AUTH", True)
     app.dependency_overrides[database.get_uow] = _override_uow
@@ -45,7 +33,7 @@ async def phase_b_client(tmp_path, monkeypatch):
     app.dependency_overrides[get_llm_provider] = lambda: mock_llm
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        yield client, _upgrade_to_pro
+        yield client
 
     app.dependency_overrides.clear()
     engine.dispose()
@@ -53,7 +41,7 @@ async def phase_b_client(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_graph_merges_skills_roadmaps_and_vault_notes(phase_b_client):
-    client, _ = phase_b_client
+    client = phase_b_client
 
     await client.post("/api/v1/skills", json={"name": "FastAPI", "category": "Backend"})
     await client.post(
@@ -84,7 +72,7 @@ async def test_graph_merges_skills_roadmaps_and_vault_notes(phase_b_client):
 
 @pytest.mark.asyncio
 async def test_vault_search_extract_tasks_and_zip_export(phase_b_client):
-    client, _ = phase_b_client
+    client = phase_b_client
 
     await client.put(
         "/api/v1/vault/notes",
@@ -111,10 +99,8 @@ async def test_vault_search_extract_tasks_and_zip_export(phase_b_client):
 
 
 @pytest.mark.asyncio
-async def test_vault_ai_quiz_and_ask_require_pro_and_ground_in_notes(phase_b_client, monkeypatch):
-    from app.core import config
-
-    client, upgrade_to_pro = phase_b_client
+async def test_vault_ai_quiz_and_ask_ground_in_notes(phase_b_client):
+    client = phase_b_client
 
     await client.put(
         "/api/v1/vault/notes",
@@ -123,18 +109,6 @@ async def test_vault_ai_quiz_and_ask_require_pro_and_ground_in_notes(phase_b_cli
     notes = (await client.get("/api/v1/vault/notes")).json()
     note_id = notes[0]["id"]
 
-    # When BILLING_ENABLED is False, Vault AI endpoints work openly and billing returns 404
-    monkeypatch.setattr(config.settings, "BILLING_ENABLED", False)
-    assert (await client.get("/api/v1/billing/plans")).status_code == 404
-    assert (await client.post("/api/v1/ai-coach/vault-quiz", json={"note_id": note_id})).status_code == 200
-
-    # When BILLING_ENABLED is True, Free user is blocked with 402
-    monkeypatch.setattr(config.settings, "BILLING_ENABLED", True)
-    assert (await client.post("/api/v1/ai-coach/vault-quiz", json={"note_id": note_id})).status_code == 402
-    assert (await client.post("/api/v1/ai-coach/vault-ask", json={"question": "How do transactions work?"})).status_code == 402
-
-    # Pro user succeeds with cited note
-    await upgrade_to_pro()
     r_quiz = await client.post("/api/v1/ai-coach/vault-quiz", json={"note_id": note_id})
     assert r_quiz.status_code == 200
     assert r_quiz.json()["source_note"]["title"] == "FastAPI"

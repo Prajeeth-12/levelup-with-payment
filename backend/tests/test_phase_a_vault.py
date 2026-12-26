@@ -6,13 +6,12 @@ from httpx import ASGITransport, AsyncClient
 async def vault_client(tmp_path, monkeypatch):
     from app.adapters.storage.blob_store import MemoryBlobStore, get_blob_store
     from app.core import database, security
-    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db, seed_default_plans
+    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db
     from app.main import app
 
     db_url = f"sqlite:///{tmp_path}/test_phase_a.db"
     engine, session_factory = create_engine_and_sessionmaker(db_url)
     await init_db(engine)
-    await seed_default_plans(session_factory)
     store = MemoryBlobStore()
 
     async def _override_uow():
@@ -139,22 +138,3 @@ async def test_vault_sync_incremental_links_and_prune(vault_client):
     assert r3.status_code == 200
     assert r3.json() == {"added": 0, "updated": 1, "skipped": 0, "deleted": 1}
     assert store.get_object("vaults/dev-bypass-user/Backend/SQLAlchemy.md") is None
-
-
-@pytest.mark.asyncio
-async def test_free_tier_vault_note_limit_blocks_over_20(vault_client, monkeypatch):
-    from app.core import config
-
-    client, _, _ = vault_client
-    files = [{"file_path": f"Notes/n{i}.md", "content": f"# Note {i}"} for i in range(21)]
-
-    # When BILLING_ENABLED is False (default), 21+ notes are allowed freely
-    monkeypatch.setattr(config.settings, "BILLING_ENABLED", False)
-    res_open = await client.post("/api/v1/vault/sync", json={"prune": False, "files": files})
-    assert res_open.status_code == 200
-
-    # When BILLING_ENABLED is True, Free tier blocks > 20 notes with 402
-    monkeypatch.setattr(config.settings, "BILLING_ENABLED", True)
-    files2 = [{"file_path": f"Notes/extra_{i}.md", "content": f"# Extra {i}"} for i in range(2)]
-    res_blocked = await client.post("/api/v1/vault/sync", json={"prune": False, "files": files2})
-    assert res_blocked.status_code == 402

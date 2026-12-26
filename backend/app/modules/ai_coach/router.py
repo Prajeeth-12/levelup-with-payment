@@ -7,10 +7,9 @@ from pydantic import BaseModel, Field
 from app.adapters.llm.provider import LLMProvider, get_llm_provider
 from app.adapters.storage.blob_store import BlobStore, get_blob_store
 from app.core.database import UnitOfWork, get_uow
-from app.core.quotas import QuotaGuard
 from app.core.security import AuthUser, get_current_user
 
-router = APIRouter(prefix="/api/v1/ai-coach", tags=["AI Coach (Pro)"])
+router = APIRouter(prefix="/api/v1/ai-coach", tags=["AI Coach"])
 chat_history_router = APIRouter(prefix="/api/v1/chat", tags=["AI Chat History"])
 
 
@@ -21,7 +20,7 @@ class DiagnosticQuizIn(BaseModel):
 @router.post("/diagnostic-quiz")
 async def generate_diagnostic_quiz(
     body: DiagnosticQuizIn,
-    user: AuthUser = Depends(QuotaGuard.require_pro),
+    user: AuthUser = Depends(get_current_user),
     llm: LLMProvider = Depends(get_llm_provider),
 ):
     fallback = {
@@ -52,7 +51,7 @@ class VaultAskIn(BaseModel):
 @router.post("/vault-quiz")
 async def generate_vault_quiz(
     body: VaultQuizIn,
-    user: AuthUser = Depends(QuotaGuard.require_pro),
+    user: AuthUser = Depends(get_current_user),
     uow: UnitOfWork = Depends(get_uow),
     store: BlobStore = Depends(get_blob_store),
     llm: LLMProvider = Depends(get_llm_provider),
@@ -89,7 +88,7 @@ async def generate_vault_quiz(
 @router.post("/vault-ask")
 async def ask_vault_agent(
     body: VaultAskIn,
-    user: AuthUser = Depends(QuotaGuard.require_pro),
+    user: AuthUser = Depends(get_current_user),
     uow: UnitOfWork = Depends(get_uow),
     store: BlobStore = Depends(get_blob_store),
     llm: LLMProvider = Depends(get_llm_provider),
@@ -121,16 +120,6 @@ async def ask_vault_agent(
         fallback=fallback,
     )
     return {"answer": res.get("answer", fallback["answer"]), "citations": citations}
-
-
-@router.post("/gap-quota-check")
-async def consume_gap_quota(
-    user: AuthUser = Depends(get_current_user),
-    uow: UnitOfWork = Depends(get_uow),
-):
-    used = await QuotaGuard.consume_monthly_quota(uow, user.uid, "gap_analysis")
-    await uow.commit()
-    return {"allowed": True, "used_count": used}
 
 
 class ChatHistoryPayload(BaseModel):

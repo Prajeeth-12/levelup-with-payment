@@ -5,13 +5,12 @@ from httpx import ASGITransport, AsyncClient
 @pytest.fixture
 async def portfolio_client(tmp_path, monkeypatch):
     from app.core import database, security
-    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db, seed_default_plans
+    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db
     from app.main import app
 
     db_url = f"sqlite:///{tmp_path}/test_phase5.db"
     engine, session_factory = create_engine_and_sessionmaker(db_url)
     await init_db(engine)
-    await seed_default_plans(session_factory)
 
     async def _override_uow():
         async with UnitOfWork(session_factory) as uow:

@@ -6,27 +6,6 @@ class AccountRole(str, Enum):
     ADMIN = "ADMIN"
 
 
-class PlanCode(str, Enum):
-    FREE = "FREE"
-    PRO_MONTHLY = "PRO_MONTHLY"
-    PRO_ANNUAL = "PRO_ANNUAL"
-
-
-class SubscriptionStatus(str, Enum):
-    ACTIVE = "ACTIVE"
-    PAST_DUE = "PAST_DUE"
-    CANCELED = "CANCELED"
-    EXPIRED = "EXPIRED"
-
-
-class PaymentStatus(str, Enum):
-    CREATED = "CREATED"
-    PENDING = "PENDING"
-    SUCCEEDED = "SUCCEEDED"
-    FAILED = "FAILED"
-    REFUNDED = "REFUNDED"
-
-
 class TaskStatus(str, Enum):
     TODO = "TODO"
     IN_PROGRESS = "IN_PROGRESS"

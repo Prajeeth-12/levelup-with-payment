@@ -1,5 +1,5 @@
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Type
 
 
@@ -18,12 +18,6 @@ class TaskCompletedEvent(DomainEvent):
 class SubskillToggledEvent(DomainEvent):
     user_skill_id: str
     progress: int
-
-
-@dataclass(frozen=True)
-class SubscriptionUpgradedEvent(DomainEvent):
-    plan_code: str
-    payload: Dict[str, Any] = field(default_factory=dict)
 
 
 class DomainEventBus:

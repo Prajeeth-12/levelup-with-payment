@@ -67,42 +67,6 @@ async def test_cascade_delete_subskills_and_phases(uow_factory):
 
 
 @pytest.mark.asyncio
-async def test_payment_idempotency_key_unique_constraint(uow_factory):
-    from app.core.database import UnitOfWork
-    from app.domain.enums import PaymentStatus
-    from app.domain.models import PaymentTransaction, User
-
-    async with UnitOfWork(uow_factory) as uow:
-        uow.users.add(User(id="u1", email="u1@example.com", username="u1"))
-        uow.session.flush()
-        uow.billing.add_transaction(
-            PaymentTransaction(
-                id="tx1",
-                user_id="u1",
-                amount_cents=999,
-                currency="USD",
-                status=PaymentStatus.SUCCEEDED,
-                idempotency_key="evt_123",
-            )
-        )
-        await uow.commit()
-
-    with pytest.raises(IntegrityError):
-        async with UnitOfWork(uow_factory) as uow:
-            uow.billing.add_transaction(
-                PaymentTransaction(
-                    id="tx2",
-                    user_id="u1",
-                    amount_cents=999,
-                    currency="USD",
-                    status=PaymentStatus.SUCCEEDED,
-                    idempotency_key="evt_123",
-                )
-            )
-            await uow.commit()
-
-
-@pytest.mark.asyncio
 async def test_unit_of_work_rolls_back_on_exception(uow_factory):
     from app.core.database import UnitOfWork
     from app.domain.models import User
@@ -115,22 +79,3 @@ async def test_unit_of_work_rolls_back_on_exception(uow_factory):
 
     async with UnitOfWork(uow_factory) as uow:
         assert await uow.users.get("u_rollback") is None
-
-
-@pytest.mark.asyncio
-async def test_seed_default_plans_is_idempotent(uow_factory):
-    from app.core.database import UnitOfWork, seed_default_plans
-    from app.domain.enums import PlanCode
-
-    await seed_default_plans(uow_factory)
-    await seed_default_plans(uow_factory)
-
-    async with UnitOfWork(uow_factory) as uow:
-        free = await uow.billing.get_plan_by_code(PlanCode.FREE)
-        pro = await uow.billing.get_plan_by_code(PlanCode.PRO_MONTHLY)
-        assert free is not None
-        assert free.max_active_roadmaps == 1
-        assert free.monthly_gap_limit == 2
-        assert pro is not None
-        assert pro.max_active_roadmaps is None
-        assert pro.monthly_gap_limit is None

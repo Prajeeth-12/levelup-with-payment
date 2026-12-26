@@ -1,7 +1,7 @@
 # LevelUP — App Overview, Tools & Sequential User Guide
 
 ## What LevelUP Does
-**LevelUP** is a **self-study & career execution platform** built with React, FastAPI, and a 3NF relational database. It helps self-taught learners and career switchers move from *"I don't know what to study next"* to a structured roadmap, daily Kanban execution, AI-assisted practice/reviews, and a shareable proof-of-work portfolio—with **Free** (`1` active roadmap, `2` JD gap analyses/month) and **Pro** (`Monthly / Annual` unlimited AI tools) tiers.
+**LevelUP** is a **self-study & career execution platform** built with React, FastAPI, and a 3NF relational database. It helps self-taught learners and career switchers move from *"I don't know what to study next"* to a structured roadmap, daily Kanban execution, AI-assisted practice/reviews, and a shareable proof-of-work portfolio.
 
 ---
 
@@ -16,7 +16,6 @@
 | **Skills & Career Goals** | `/skills`, `/skills/:id` | Active Career Goals strip (with 1-click `Map Gap ->`), skill categories, mastery progress bars, subskill checklists, markdown notes, and AI subskill/time-estimate actions. |
 | **Portfolio & Public Share** | `/portfolio`, `/u/:username` | Skill mastery overview, JSON / HTML-PDF export, portfolio project management, and a public unauthenticated `/u/:username` showcase page. |
 | **Global AI Assistant** | Topbar `Ask AI` (`Ctrl + /`) | Streaming AI drawer with voice input, image/diagram upload, GitHub repo inspection, mock interview practice, and human-in-the-loop task/skill actions. |
-| **Pro Plan & Billing** | `/pricing` | Compares Free vs. Pro Monthly/Annual plans, displays monthly gap-analysis quota usage, and starts checkout. |
 | **Account & Data** | `/profile`, `/profile?tab=account` | Study profile editor (`target_role`, `hours_per_week`, `learning_pace`, skills, experience) and portable JSON data export. |
 
 ---
@@ -46,8 +45,5 @@
 7. **Use the AI Tutor Anytime (`Ask AI` or `Ctrl + /`)**
    * Ask follow-up questions, upload an architecture diagram or screenshot, inspect a GitHub repository, run mock interview questions, or approve AI-suggested tasks/skills.
 
-8. **Upgrade to Pro When Needed (`/pricing`)**
-   * Track your Free monthly quota (`2` JD gap analyses/month, `1` active roadmap) and upgrade to **Pro Monthly** or **Pro Annual** to unlock unlimited roadmaps, unlimited gap analyses, and full AI coaching tools.
-
-9. **Export & Share Your Proof-of-Work (`/portfolio` → `/u/:username`)**
+8. **Export & Share Your Proof-of-Work (`/portfolio` → `/u/:username`)**
    * Review your completed skills and projects on **Portfolio**, export as **JSON** or **HTML/PDF**, or click **`Share Public Link`** to copy your public `/u/:username` portfolio URL.

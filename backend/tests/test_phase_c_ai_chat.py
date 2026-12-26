@@ -7,14 +7,13 @@ from httpx import ASGITransport, AsyncClient
 async def chat_client(tmp_path, monkeypatch):
     from app.adapters.storage.blob_store import MemoryBlobStore, get_blob_store
     from app.core import database, security
-    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db, seed_default_plans
+    from app.core.database import UnitOfWork, create_engine_and_sessionmaker, init_db
     from app.main import app
     from app.services import chat_agent
 
     db_url = f"sqlite:///{tmp_path}/test_phase_c_chat.db"
     engine, session_factory = create_engine_and_sessionmaker(db_url)
     await init_db(engine)
-    await seed_default_plans(session_factory)
     store = MemoryBlobStore()
 
     async def _override_uow():

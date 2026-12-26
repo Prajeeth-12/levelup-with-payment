@@ -16,7 +16,8 @@
     <img src="https://img.shields.io/badge/FastAPI-005571?style=flat-square&logo=fastapi" />
     <img src="https://img.shields.io/badge/NVIDIA_NIM-76B900?style=flat-square&logo=nvidia" />
     <img src="https://img.shields.io/badge/Agentic_Tool_Calling-FF6B00?style=flat-square&logo=openai" />
-    <img src="https://img.shields.io/badge/Firebase_Firestore-FFCA28?style=flat-square&logo=firebase&logoColor=black" />
+    <img src="https://img.shields.io/badge/PostgreSQL_%2F_SQLAlchemy-336791?style=flat-square&logo=postgresql&logoColor=white" />
+    <img src="https://img.shields.io/badge/Firebase_Auth-FFCA28?style=flat-square&logo=firebase&logoColor=black" />
     <img src="https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=flat-square&logo=tailwind-css" />
     <img src="https://img.shields.io/badge/Web_Speech_API-10B981?style=flat-square" />
   </p>
@@ -170,14 +171,16 @@ Manage personal education credentials, multi-language/skill tags, and perform 1-
 
 ```mermaid
 graph TD
-    A[React 18 + Vite<br/>Tailwind · Zustand · Radix UI] -->|SSE Streaming + REST| B[FastAPI Backend]
-    A -->|Firebase Client SDK| C[(Firestore NoSQL)]
+    A[React 18 + Vite<br/>Tailwind · Zustand · Radix UI] -->|SSE Streaming + REST /api/v1| B[FastAPI Modular Monolith]
+    A -->|Firebase Auth SDK| FA[Firebase Auth JWT]
+    B -->|Verify Bearer Token| FA
     B -->|OpenAI-compatible SDK| D[NVIDIA NIM<br/>Nemotron 3.5 Lightning]
-    B -->|Admin SDK| C
+    B -->|SQLAlchemy + UnitOfWork| C[(3NF SQL DBMS<br/>PostgreSQL / SQLite)]
+    B -->|BlobStore Adapter| S3[(Cloud Vault BlobStore<br/>AWS S3 / Local Disk)]
     A -->|Web Speech API| E[Voice I/O]
     B -->|GitHub REST API| F[Repo Inspector]
     B -->|Tool Calling Loop| G[Agent Executor]
-    G -->|create_task · update_skill<br/>update_task_status · etc.| B
+    B -->|Streamable HTTP /mcp| M[Embedded MCP Server]
 ```
 
 ### Agentic AI Architecture (the core differentiator)
@@ -226,7 +229,7 @@ The chat agent uses **real OpenAI function calling** with a **multi-step reasoni
 **Key design decisions:**
 - **Tool calling > prompt engineering:** Actions come from structured `tool_calls` in the OpenAI SDK, not regex-parsed JSON text. Zero parsing failures.
 - **Agent loop > single-shot:** The LLM can chain 2-5 tool calls per turn, each informed by the results of the previous call.
-- **Human-in-the-loop:** Tool results are "proposed" — the user approves before mutations hit Firestore. No autonomous writes.
+- **Human-in-the-loop:** Tool results are "proposed" — the user approves before mutations hit the 3NF SQL database (`UnitOfWork`). No autonomous writes.
 - **SSE streaming:** Tokens appear in real-time via `POST /ai/chat/stream` using Server-Sent Events. Tool calls during streaming are emitted as separate SSE events.
 - **Graceful fallback:** If the model doesn't support tool calling, the system falls back to prompt-based JSON parsing (backward compatible with any OpenAI-compatible model).
 
@@ -255,10 +258,10 @@ The user arrives at a pre-populated dashboard on first login — not an empty pa
 | Layer | Technology |
 |---|---|
 | Frontend | React 18, Vite, Tailwind CSS, Zustand, React Query, Radix UI, Framer Motion, `@dnd-kit` |
-| Backend | FastAPI, Uvicorn, Pydantic, AsyncOpenAI SDK |
+| Backend | FastAPI, Uvicorn, SQLAlchemy 2.0 (`UnitOfWork` + Repositories), Pydantic, AsyncOpenAI SDK, Embedded MCP Server |
 | AI Model | NVIDIA Nemotron 3.5 Lightning (30B MoE, 1M context, free on NIM) |
-| Database | Google Cloud Firestore (NoSQL) |
-| Auth | Firebase Authentication (Google OAuth + Email/Password) |
+| Database & Storage | 3NF Relational SQL (PostgreSQL in prod / SQLite in dev) + S3/Local `BlobStore` for Cloud Vault Markdown |
+| Auth | Firebase Authentication (Google OAuth + Email/Password JWTs) + SHA-256 Scoped MCP API Keys |
 | Voice | Browser Web Speech API (recognition + synthesis) |
 | NLP | spaCy (skill extraction from resumes) |
 | Deploy | Vercel (frontend) + Render (backend) |
